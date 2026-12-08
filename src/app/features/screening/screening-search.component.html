@@ -1,0 +1,110 @@
+<div class="detail-grid">
+  <div class="detail-grid__main">
+    <section class="card">
+      <form #f="ngForm" (ngSubmit)="screen(f)" novalidate>
+        <div class="screen-input">
+          <div class="input-icon">
+            <app-icon name="search" [size]="18"></app-icon>
+            <input class="input input--lg" name="name" [(ngModel)]="model.name" required minlength="2" #nameCtl="ngModel" placeholder="Full name of a person or entity…" autocomplete="off" appAutofocus />
+          </div>
+          <button class="btn btn--primary btn--lg" type="submit" [disabled]="running"><app-icon name="shield-check" [size]="16"></app-icon> {{ running ? 'Screening…' : 'Screen' }}</button>
+        </div>
+        <span class="field__error" *ngIf="f.submitted && nameCtl.invalid">Enter at least 2 characters.</span>
+        <div class="examples">
+          <span class="muted small">Try:</span>
+          <button type="button" class="chip chip--button" *ngFor="let e of examples" (click)="useExample(e)">{{ e }}</button>
+        </div>
+
+        <div class="form-row mt">
+          <label class="field">
+            <span class="field__label">Party type</span>
+            <select class="input" name="type" [(ngModel)]="model.type">
+              <option value="">Individuals &amp; entities</option>
+              <option value="individual">Individuals only</option>
+              <option value="entity">Entities only</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">Country (boosts same-country matches)</span>
+            <select class="input" name="country" [(ngModel)]="model.country">
+              <option value="">Not specified</option>
+              <option *ngFor="let c of countries$ | async" [value]="c.code">{{ c.code | flag }} {{ c.name }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">Match threshold: <strong>{{ model.threshold }}%</strong></span>
+            <input type="range" class="range" name="threshold" min="70" max="100" step="1" [(ngModel)]="model.threshold" />
+            <span class="field__hint">Lower thresholds surface more potential matches and more noise.</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <span class="field__label">Lists to screen against</span>
+          <div class="chip-toggle-group">
+            <button type="button" *ngFor="let s of sources" class="chip-toggle" [class.is-active]="model.sources.includes(s)" (click)="toggleSource(s)" [attr.aria-pressed]="model.sources.includes(s)">
+              <app-icon *ngIf="model.sources.includes(s)" name="check" [size]="12" [stroke]="3"></app-icon> {{ s }}
+            </button>
+          </div>
+          <span class="field__error" *ngIf="!model.sources.length">Select at least one list.</span>
+        </div>
+        <button type="button" class="btn btn--link btn--sm" (click)="reset(f)">Reset form</button>
+      </form>
+    </section>
+
+    <div class="banner banner--danger mt" *ngIf="error" role="alert"><app-icon name="alert" [size]="16"></app-icon> {{ error }}</div>
+    <app-skeleton *ngIf="running && !run" class="mt" [rows]="4" [height]="56"></app-skeleton>
+
+    <section class="card mt" *ngIf="run">
+      <header class="card__header">
+        <div>
+          <h2>Results for “{{ run.query }}”</h2>
+          <p class="muted">{{ run.id }} · {{ run.hitCount }} potential match{{ run.hitCount === 1 ? '' : 'es' }} · top score {{ run.topScore || '—' }} · {{ run.at | date: 'MMM d, HH:mm' }}</p>
+        </div>
+        <app-badge [value]="run.decision" [label]="(run.decision | statusLabel)"></app-badge>
+      </header>
+
+      <div class="banner" [ngClass]="run.topScore >= 95 ? 'banner--danger' : run.hitCount ? 'banner--warning' : 'banner--success'">
+        <app-icon [name]="run.hitCount ? 'alert' : 'check'" [size]="16"></app-icon>
+        <span *ngIf="run.topScore >= 95">Strong potential match. Do not proceed with the transaction or relationship until reviewed.</span>
+        <span *ngIf="run.hitCount && run.topScore < 95">Possible matches found. Compare identifiers (date of birth, country, aliases) before deciding.</span>
+        <span *ngIf="!run.hitCount">No matches above {{ model.threshold }}%. Screening has been recorded as cleared.</span>
+      </div>
+
+      <app-hit-list [hits]="run.hits"></app-hit-list>
+
+      <div class="decision-bar" *ngIf="run.hitCount && run.decision === 'pending'">
+        <span class="muted">Record your decision:</span>
+        <button class="btn btn--secondary" (click)="decide('cleared')" [disabled]="deciding"><app-icon name="check" [size]="14"></app-icon> No match</button>
+        <button class="btn btn--secondary" (click)="decide('escalated')" [disabled]="deciding"><app-icon name="arrow-up-right" [size]="14"></app-icon> Escalate</button>
+        <button class="btn btn--danger" (click)="decide('true_match')" [disabled]="deciding"><app-icon name="flag" [size]="14"></app-icon> Confirm true match</button>
+      </div>
+    </section>
+
+    <section class="card mt" *ngIf="!run && !running">
+      <app-empty-state icon="shield-check" title="Screen a customer, counterparty or beneficiary" message="Names are normalised (accents, titles, legal suffixes) and compared with Jaro-Winkler similarity across names and known aliases, regardless of word order."></app-empty-state>
+    </section>
+  </div>
+
+  <aside class="detail-grid__side">
+    <section class="card">
+      <header class="card__header"><h2>Recent screenings</h2><a class="btn btn--link btn--sm" routerLink="history">View all</a></header>
+      <app-empty-state *ngIf="!recent.length" icon="clock" title="No screenings yet"></app-empty-state>
+      <ul class="list">
+        <li *ngFor="let r of recent">
+          <a class="list__item" routerLink="history" [queryParams]="{ q: r.id }">
+            <span class="list__main"><strong class="truncate">{{ r.query }}</strong><span class="muted">{{ r.by }} · {{ r.at | relativeTime }}</span></span>
+            <app-badge [value]="r.decision" [dot]="false"></app-badge>
+          </a>
+        </li>
+      </ul>
+    </section>
+    <section class="card">
+      <header class="card__header"><h2>How scores work</h2></header>
+      <ul class="legend-list">
+        <li><span class="hit__score hit__score--strong">95+</span> Strong match – treat as a hit until disproven</li>
+        <li><span class="hit__score hit__score--possible">90+</span> Possible match – verify identifiers</li>
+        <li><span class="hit__score hit__score--weak">&lt;90</span> Weak similarity – usually a false positive</li>
+      </ul>
+    </section>
+  </aside>
+</div>

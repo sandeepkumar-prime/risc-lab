@@ -1,0 +1,94 @@
+<app-error-state *ngIf="error" title="Could not load rule" [message]="error"></app-error-state>
+<app-skeleton *ngIf="!rule && !error" [rows]="10"></app-skeleton>
+
+<ng-container *ngIf="rule">
+  <app-page-header [title]="rule.code + ' · ' + rule.name" [subtitle]="'Version ' + rule.version + ' · last changed ' + (rule.updatedAt | relativeTime) + ' by ' + rule.updatedBy" [crumbs]="[{ label: 'Detection rules', link: '/rules' }, { label: rule.code }]">
+    <span header-badge><app-badge [value]="rule.enabled ? 'active' : 'disabled'" [toneOverride]="rule.enabled ? 'success' : 'neutral'" [label]="rule.enabled ? 'Enabled' : 'Disabled'"></app-badge></span>
+    <a class="btn btn--secondary" routerLink="/alerts" [queryParams]="{ q: rule.code }"><app-icon name="bell" [size]="16"></app-icon> View alerts</a>
+    <ng-container *ngIf="canEdit">
+      <button class="btn btn--ghost" [disabled]="!form.dirty || saving" (click)="reset()">Discard</button>
+      <button class="btn btn--primary" [disabled]="!form.dirty || form.invalid || saving" (click)="save()"><app-icon name="check" [size]="16"></app-icon> Publish v{{ rule.version + 1 }}</button>
+    </ng-container>
+  </app-page-header>
+
+  <div class="banner banner--info" *ngIf="!canEdit"><app-icon name="lock" [size]="16"></app-icon> Read-only. Only compliance officers and administrators can change detection logic.</div>
+
+  <div class="grid grid--2-1">
+    <form class="stack" [formGroup]="form" novalidate>
+      <section class="card">
+        <h2 class="card__title">Thresholds</h2>
+        <div formArrayName="params" class="param-list">
+          <div class="param" *ngFor="let p of rule.params; let i = index">
+            <div class="param__head">
+              <label [for]="'p-' + p.key"><strong>{{ p.label }}</strong></label>
+              <span class="muted small">Range {{ p.min | number }}–{{ p.max | number }} {{ p.unit }}</span>
+            </div>
+            <div class="param__inputs">
+              <input type="range" [min]="p.min" [max]="p.max" [step]="p.max - p.min > 1000 ? 100 : 1" [formControlName]="i" [attr.aria-label]="p.label" />
+              <div class="input-suffix">
+                <input class="input" type="number" [id]="'p-' + p.key" [min]="p.min" [max]="p.max" [formControlName]="i" />
+                <span>{{ p.unit }}</span>
+              </div>
+            </div>
+            <div class="param__foot">
+              <span class="field__error" *ngIf="paramControls.at(i).invalid">Must be between {{ p.min | number }} and {{ p.max | number }}.</span>
+              <span class="chip chip--sm" *ngIf="changed(i) && paramControls.at(i).valid">Current {{ p.value | number }} → proposed {{ paramControls.at(i).value | number }}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="card__title">Definition</h2>
+        <label class="field">
+          <span class="field__label">Alert severity</span>
+          <div class="segmented">
+            <label *ngFor="let s of ['low', 'medium', 'high', 'critical']" class="segmented__option" [class.is-active]="form.controls.severity.value === s"><input type="radio" formControlName="severity" [value]="s" hidden />{{ s | statusLabel }}</label>
+          </div>
+        </label>
+        <label class="field">
+          <span class="field__label">Description</span>
+          <textarea class="input" rows="3" formControlName="description"></textarea>
+          <span class="field__error" *ngIf="form.controls.description.invalid && form.controls.description.touched">A description of up to 400 characters is required.</span>
+        </label>
+      </section>
+    </form>
+
+    <aside class="stack">
+      <section class="card">
+        <header class="card__header">
+          <div><h2>Backtest</h2><p class="muted">Replay historical transactions against current and proposed thresholds</p></div>
+        </header>
+        <div class="toolbar toolbar--plain">
+          <select class="input" [(ngModel)]="lookback" aria-label="Lookback period">
+            <option *ngFor="let d of lookbacks" [ngValue]="d">Last {{ d }} days</option>
+          </select>
+          <button class="btn btn--primary" [disabled]="backtesting || paramControls.invalid" (click)="runBacktest()"><app-icon name="play" [size]="16"></app-icon> {{ backtesting ? 'Running…' : 'Run backtest' }}</button>
+        </div>
+        <app-empty-state *ngIf="!backtest && !backtesting" icon="activity" title="No backtest yet" message="Adjust thresholds, then run a backtest to see the alert volume impact before publishing."></app-empty-state>
+        <app-skeleton *ngIf="backtesting" [rows]="4"></app-skeleton>
+        <ng-container *ngIf="backtest && !backtesting">
+          <table class="table table--compact">
+            <thead><tr><th></th><th class="num">Current</th><th class="num">Proposed</th><th class="num">Δ</th></tr></thead>
+            <tbody>
+              <tr><td>Alerts</td><td class="num">{{ backtest.current.alerts }}</td><td class="num"><strong>{{ backtest.proposed.alerts }}</strong></td><td class="num" [class.text-danger]="backtest.proposed.alerts > backtest.current.alerts" [class.text-success]="backtest.proposed.alerts < backtest.current.alerts">{{ delta(backtest.current.alerts, backtest.proposed.alerts) }}</td></tr>
+              <tr><td>Customers</td><td class="num">{{ backtest.current.customersImpacted }}</td><td class="num"><strong>{{ backtest.proposed.customersImpacted }}</strong></td><td class="num">{{ delta(backtest.current.customersImpacted, backtest.proposed.customersImpacted) }}</td></tr>
+              <tr><td>Est. false positives</td><td class="num">{{ backtest.current.estimatedFalsePositiveRate }}%</td><td class="num"><strong>{{ backtest.proposed.estimatedFalsePositiveRate }}%</strong></td><td class="num">{{ delta(backtest.current.estimatedFalsePositiveRate, backtest.proposed.estimatedFalsePositiveRate) }}</td></tr>
+            </tbody>
+          </table>
+          <p class="muted small">{{ backtest.proposed.evaluatedTransactions | number }} transactions evaluated.</p>
+          <h3 class="section-title">Sample alerts (proposed)</h3>
+          <app-empty-state *ngIf="!backtest.proposed.sample.length" icon="check" title="No alerts" message="The proposed thresholds would not fire in this period."></app-empty-state>
+          <ul class="list">
+            <li *ngFor="let s of backtest.proposed.sample">
+              <a class="list__item" [routerLink]="['/customers', s.customerId]">
+                <span class="list__main"><strong>{{ s.customerName }}</strong><span class="muted small">{{ s.reason }}</span></span>
+                <span class="num">{{ s.amount | money }}<div class="muted small">{{ s.count }} txns</div></span>
+              </a>
+            </li>
+          </ul>
+        </ng-container>
+      </section>
+    </aside>
+  </div>
+</ng-container>

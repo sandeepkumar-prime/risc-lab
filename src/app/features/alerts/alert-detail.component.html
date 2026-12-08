@@ -1,0 +1,157 @@
+<app-skeleton *ngIf="loading" [rows]="6" [height]="60"></app-skeleton>
+<app-error-state *ngIf="error" [message]="error" title="Could not load alert" (retry)="reload()"></app-error-state>
+
+<ng-container *ngIf="alert && !loading">
+  <app-page-header [title]="alert.id" [subtitle]="alert.ruleName + ' · ' + alert.customerName" [crumbs]="[{ label: 'Alerts', link: '/alerts' }, { label: alert.id }]">
+    <span header-badge><app-badge [value]="alert.status" kind="alert"></app-badge></span>
+    <ng-container *ngIf="isOpen">
+      <button class="btn btn--secondary" *ngIf="alert.assigneeId !== auth.user?.id" (click)="assignToMe()" [disabled]="busy"><app-icon name="user" [size]="16"></app-icon> Assign to me</button>
+      <button class="btn btn--secondary" (click)="openClose('closed_fp')" [disabled]="busy"><app-icon name="check" [size]="16"></app-icon> Close as false positive</button>
+      <button class="btn btn--secondary" (click)="openClose('closed_tp')" [disabled]="busy">Close as true positive</button>
+      <button class="btn btn--primary" (click)="openEscalate()" [disabled]="busy"><app-icon name="arrow-up-right" [size]="16"></app-icon> Escalate to case</button>
+    </ng-container>
+    <a *ngIf="alert.caseId" class="btn btn--secondary" [routerLink]="['/cases', alert.caseId]"><app-icon name="folder" [size]="16"></app-icon> Open case {{ alert.caseId }}</a>
+  </app-page-header>
+
+  <div class="detail-grid">
+    <div class="detail-grid__main">
+      <app-tabs [tabs]="tabs" [active]="tab" (activeChange)="tab = $event"></app-tabs>
+
+      <ng-container [ngSwitch]="tab">
+        <section class="card" *ngSwitchCase="'overview'">
+          <div class="kv-grid">
+            <div><span>Alert score</span><strong>{{ alert.score }} / 100</strong></div>
+            <div><span>Priority</span><app-badge [value]="alert.priority"></app-badge></div>
+            <div><span>Scenario</span><strong>{{ alert.scenario | statusLabel: 'scenario' }}</strong></div>
+            <div><span>Amount involved</span><strong>{{ alert.amount | money }}</strong></div>
+            <div><span>Generated</span><strong>{{ alert.createdAt | date: 'MMM d, y, HH:mm' }}</strong></div>
+            <div><span>SLA due</span><strong [class.text-danger]="isOpen && (alert.dueAt | isPast)">{{ alert.dueAt | date: 'MMM d, y' }}</strong></div>
+          </div>
+
+          <h3 class="section-title">Why this alert fired</h3>
+          <div class="callout">
+            <app-icon name="sliders" [size]="18"></app-icon>
+            <div>
+              <strong>{{ alert.rule.code }} · {{ alert.rule.name }}</strong>
+              <p>{{ alert.rule.description }}</p>
+              <div class="chips">
+                <span class="chip" *ngFor="let p of alert.rule.params">{{ p.label }}: <strong>{{ p.value | number }} {{ p.unit }}</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="section-title">Activity summary</h3>
+          <div class="kv-grid kv-grid--3">
+            <div><span>Inflow</span><strong class="text-success">{{ totals.inflow | money }}</strong></div>
+            <div><span>Outflow</span><strong class="text-danger">{{ totals.outflow | money }}</strong></div>
+            <div><span>Counterparty countries</span><strong><span *ngFor="let c of totals.countries" class="flag" [title]="c | countryName">{{ c | flag }} {{ c }} </span></strong></div>
+          </div>
+
+          <div class="banner banner--info mt" *ngIf="alert.disposition"><app-icon name="info" [size]="16"></app-icon> Disposition: {{ alert.disposition }}</div>
+        </section>
+
+        <section class="card card--flush" *ngSwitchCase="'transactions'">
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Date</th><th>Transaction</th><th>Channel</th><th>Counterparty</th><th class="num">Amount</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let t of alert.transactions">
+                  <td>{{ t.date | date: 'MMM d, HH:mm' }}</td>
+                  <td><span class="mono">{{ t.id }}</span><div class="muted small">{{ t.description }}</div></td>
+                  <td><span class="chip chip--sm">{{ t.channel | uppercase }}</span></td>
+                  <td>{{ t.counterparty }} <span class="muted">{{ t.counterpartyCountry | flag }} {{ t.counterpartyCountry }}</span></td>
+                  <td class="num" [class.text-success]="t.direction === 'in'" [class.text-danger]="t.direction === 'out'">{{ t.direction === 'in' ? '+' : '−' }}{{ t.amount | money }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" *ngSwitchCase="'notes'">
+          <app-notes [notes]="alert.notes" [busy]="noteBusy" [readonly]="!isOpen" (add)="addNote($event)"></app-notes>
+        </section>
+
+        <section class="card" *ngSwitchCase="'timeline'">
+          <app-timeline [events]="alert.timeline"></app-timeline>
+        </section>
+      </ng-container>
+    </div>
+
+    <aside class="detail-grid__side">
+      <section class="card">
+        <header class="card__header"><h2>Customer</h2><a class="btn btn--link btn--sm" [routerLink]="['/customers', alert.customer.id]">Profile</a></header>
+        <div class="profile-mini">
+          <app-risk-score [score]="alert.customer.riskScore" [level]="alert.customer.riskLevel" [size]="56"></app-risk-score>
+          <div>
+            <strong>{{ alert.customer.name }}</strong>
+            <div class="muted small">{{ alert.customer.id }} · {{ alert.customer.type | statusLabel }} · {{ alert.customer.segment | statusLabel }}</div>
+            <div class="chips mt-sm">
+              <app-badge [value]="alert.customer.riskLevel" [label]="(alert.customer.riskLevel | statusLabel) + ' risk'"></app-badge>
+              <app-badge *ngIf="alert.customer.pep" value="high" label="PEP" [dot]="false"></app-badge>
+              <app-badge *ngIf="alert.customer.sanctionsHit" value="critical" label="Sanctions hit" [dot]="false"></app-badge>
+            </div>
+          </div>
+        </div>
+        <dl class="dl">
+          <dt>Country</dt><dd>{{ alert.customer.country | flag }} {{ alert.customer.country | countryName }}</dd>
+          <dt>Industry</dt><dd>{{ alert.customer.industry }}</dd>
+          <dt>Expected volume</dt><dd>{{ alert.customer.expectedMonthlyVolume | money }}/mo</dd>
+          <dt>KYC status</dt><dd><app-badge [value]="alert.customer.kycStatus"></app-badge></dd>
+          <dt>Customer since</dt><dd>{{ alert.customer.onboardedAt | date: 'MMM y' }}</dd>
+        </dl>
+        <a class="btn btn--secondary btn--block btn--sm" routerLink="/screening" [queryParams]="{ name: alert.customer.name, country: alert.customer.country }"><app-icon name="shield-check" [size]="14"></app-icon> Screen against watchlists</a>
+      </section>
+
+      <section class="card">
+        <header class="card__header"><h2>Assignment</h2></header>
+        <select class="input" [ngModel]="alert.assigneeId || ''" (ngModelChange)="assign($event || null)" [disabled]="!isOpen || busy" aria-label="Assignee">
+          <option value="">Unassigned</option>
+          <option *ngFor="let u of users$ | async" [value]="u.id">{{ u.name }}</option>
+        </select>
+      </section>
+    </aside>
+  </div>
+
+  <app-modal [open]="closeOpen" [title]="closeKind === 'closed_fp' ? 'Close as false positive' : 'Close as true positive'" (close)="closeOpen = false">
+    <label class="field">
+      <span class="field__label">Disposition reason *</span>
+      <select class="input" [(ngModel)]="closeReason"><option *ngFor="let r of reasons" [value]="r">{{ r }}</option></select>
+    </label>
+    <label class="field">
+      <span class="field__label">Rationale (recommended)</span>
+      <textarea class="input" rows="3" [(ngModel)]="closeComment" placeholder="Explain what you reviewed and why the activity is or is not suspicious."></textarea>
+    </label>
+    <div modal-footer>
+      <button class="btn btn--ghost" (click)="closeOpen = false">Cancel</button>
+      <button class="btn btn--primary" (click)="confirmClose()" [disabled]="busy || !closeReason">{{ busy ? 'Closing…' : 'Close alert' }}</button>
+    </div>
+  </app-modal>
+
+  <app-modal [open]="escalateOpen" title="Escalate to investigation" (close)="escalateOpen = false">
+    <div class="segmented">
+      <button type="button" [class.is-active]="escalateMode === 'new'" (click)="escalateMode = 'new'">Create new case</button>
+      <button type="button" [class.is-active]="escalateMode === 'existing'" (click)="escalateMode = 'existing'" [disabled]="!customerCases.length">Add to existing case ({{ customerCases.length }})</button>
+    </div>
+    <ng-container *ngIf="escalateMode === 'new'; else existing">
+      <label class="field"><span class="field__label">Case title *</span><input class="input" [(ngModel)]="escalateTitle" /></label>
+      <label class="field"><span class="field__label">Summary</span><textarea class="input" rows="3" [(ngModel)]="escalateSummary"></textarea></label>
+      <label class="field">
+        <span class="field__label">Assign investigator</span>
+        <select class="input" [(ngModel)]="escalateAssignee">
+          <option value="">Leave in team queue</option>
+          <ng-container *ngFor="let u of users$ | async"><option *ngIf="u.role !== 'analyst'" [value]="u.id">{{ u.name }} · {{ u.team }}</option></ng-container>
+        </select>
+      </label>
+    </ng-container>
+    <ng-template #existing>
+      <label class="field">
+        <span class="field__label">Active cases for this customer</span>
+        <select class="input" [(ngModel)]="escalateCaseId"><option *ngFor="let c of customerCases" [value]="c.id">{{ c.id }} · {{ c.title }}</option></select>
+      </label>
+    </ng-template>
+    <div modal-footer>
+      <button class="btn btn--ghost" (click)="escalateOpen = false">Cancel</button>
+      <button class="btn btn--primary" (click)="confirmEscalate()" [disabled]="busy || (escalateMode === 'new' ? !escalateTitle.trim() : !escalateCaseId)">{{ busy ? 'Escalating…' : 'Escalate' }}</button>
+    </div>
+  </app-modal>
+</ng-container>

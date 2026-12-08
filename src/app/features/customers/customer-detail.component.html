@@ -1,0 +1,171 @@
+<app-page-header [title]="c.name" [subtitle]="c.id + ' · ' + (c.type | statusLabel) + ' · ' + (c.segment | statusLabel) + ' · Customer since ' + (c.onboardedAt | date: 'MMM y')" [crumbs]="[{ label: 'Customers', link: '/customers' }, { label: c.name }]">
+  <span header-badge><app-badge [value]="c.riskLevel" [label]="(c.riskLevel | statusLabel) + ' risk'"></app-badge></span>
+  <a class="btn btn--secondary" routerLink="/screening" [queryParams]="{ name: c.name, country: c.country }"><app-icon name="shield-check" [size]="16"></app-icon> Screen</a>
+  <a class="btn btn--secondary" routerLink="/transactions" [queryParams]="{ customerId: c.id }"><app-icon name="transactions" [size]="16"></app-icon> Transactions</a>
+  <button class="btn btn--secondary" (click)="completeReview()"><app-icon name="check" [size]="16"></app-icon> Complete KYC review</button>
+  <button *appHasRole="['investigator', 'compliance_officer', 'admin']" class="btn btn--primary" (click)="openCase()"><app-icon name="folder" [size]="16"></app-icon> Open case</button>
+</app-page-header>
+
+<div class="banner banner--danger" *ngIf="c.sanctionsHit"><app-icon name="alert" [size]="16"></app-icon> Potential sanctions match on file. Outbound payments require compliance approval.</div>
+<div class="banner banner--warning" *ngIf="reviewOverdue"><app-icon name="clock" [size]="16"></app-icon> Periodic KYC review was due {{ c.nextReviewAt | date: 'MMM d, y' }}. Refresh due diligence to restore verified status.</div>
+
+<div class="detail-grid">
+  <div class="detail-grid__main">
+    <app-tabs [tabs]="tabs" [active]="tab" (activeChange)="tab = $event"></app-tabs>
+
+    <ng-container [ngSwitch]="tab">
+      <ng-container *ngSwitchCase="'overview'">
+        <section class="card">
+          <div class="kv-grid">
+            <div><span>Risk score</span><strong>{{ c.riskScore }} / 100</strong></div>
+            <div><span>KYC status</span><app-badge [value]="c.kycStatus"></app-badge></div>
+            <div><span>Next review</span><strong [class.text-danger]="reviewOverdue">{{ c.nextReviewAt | date: 'MMM d, y' }}</strong></div>
+            <div><span>Expected volume</span><strong>{{ c.expectedMonthlyVolume | money }}/mo</strong></div>
+            <div><span>Last month activity</span><strong [class.text-danger]="volumeRatio > 150">{{ lastMonthVolume | money }} ({{ volumeRatio }}%)</strong></div>
+            <div><span>Open alerts</span><strong>{{ openAlerts }}</strong></div>
+          </div>
+          <header class="card__header"><div><h2>Monthly activity</h2><p class="muted">Inflow vs outflow, last 4 months (USD)</p></div></header>
+          <app-bar-chart [labels]="activityLabels" [series]="activitySeries" [money]="true"></app-bar-chart>
+        </section>
+        <section class="card mt">
+          <header class="card__header"><div><h2>Channel mix</h2><p class="muted">Share of transaction value by channel</p></div></header>
+          <app-empty-state *ngIf="!profile.channelMix.length" icon="transactions" title="No transactions in the last 90 days"></app-empty-state>
+          <app-bar-list [data]="profile.channelMix" [money]="true"></app-bar-list>
+        </section>
+      </ng-container>
+
+      <section class="card" *ngSwitchCase="'risk'">
+        <header class="card__header">
+          <div><h2>Customer risk assessment</h2><p class="muted">Weighted model across seven factors. Sanctions and PEP signals set a minimum score.</p></div>
+          <button *appHasRole="['compliance_officer', 'admin']" class="btn btn--secondary btn--sm" (click)="openOverride()"><app-icon name="edit" [size]="14"></app-icon> Override rating</button>
+        </header>
+        <div class="risk-summary">
+          <app-risk-score [score]="c.riskScore" [level]="c.riskLevel" [size]="96"></app-risk-score>
+          <div>
+            <strong class="risk-summary__level">{{ c.riskLevel | statusLabel }} risk</strong>
+            <p class="muted">Review cycle: {{ c.riskLevel === 'low' ? '36' : c.riskLevel === 'medium' ? '24' : '12' }} months · {{ c.riskLevel === 'high' || c.riskLevel === 'critical' ? 'Enhanced due diligence (EDD) required' : 'Standard due diligence' }}</p>
+          </div>
+        </div>
+        <table class="table table--compact">
+          <thead><tr><th>Factor</th><th class="hide-sm">Detail</th><th class="num">Weight</th><th style="width: 30%">Factor score</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let f of c.riskFactors">
+              <td><strong>{{ f.label }}</strong></td>
+              <td class="hide-sm muted">{{ f.detail }}</td>
+              <td class="num">{{ f.weight * 100 | number: '1.0-0' }}%</td>
+              <td>
+                <div class="factor-bar"><div class="bar-list__track"><div class="bar-list__fill" [style.width.%]="f.score > 100 ? 100 : f.score" [style.background]="f.score >= 80 ? '#ef4444' : f.score >= 50 ? '#f97316' : f.score >= 25 ? '#f59e0b' : '#10b981'"></div></div><span>{{ f.score > 100 ? 100 : f.score }}</span></div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card card--flush" *ngSwitchCase="'accounts'">
+        <div class="card__header pad-x">
+          <div><h2>Accounts</h2><p class="muted" *ngIf="fx">Converted at {{ fx.source === 'live' ? 'live' : 'fallback' }} FX rates ({{ fx.updatedAt | date: 'MMM d' }}) · total ≈ {{ totalUsd | money }}</p></div>
+        </div>
+        <app-empty-state *ngIf="!c.accounts.length" icon="briefcase" title="No accounts" message="Onboarding was blocked, so no accounts were opened."></app-empty-state>
+        <div class="table-wrap" *ngIf="c.accounts.length">
+          <table class="table">
+            <thead><tr><th>Account</th><th>Type</th><th class="num">Balance</th><th class="num hide-sm">≈ USD</th><th>Status</th><th class="hide-sm">Opened</th><th></th></tr></thead>
+            <tbody>
+              <tr *ngFor="let a of c.accounts">
+                <td class="mono">{{ a.number }}</td>
+                <td>{{ a.type | statusLabel }}</td>
+                <td class="num">{{ a.balance | money: a.currency }}</td>
+                <td class="num hide-sm muted">{{ a.currency === 'USD' ? '—' : (toUsd(a) | money) }}</td>
+                <td><app-badge [value]="a.status"></app-badge></td>
+                <td class="hide-sm">{{ a.openedAt | date: 'MMM y' }}</td>
+                <td>
+                  <button *appHasRole="['investigator', 'compliance_officer', 'admin']" class="btn btn--ghost btn--sm" [disabled]="a.status === 'closed'" (click)="toggleFreeze(a)">{{ a.status === 'frozen' ? 'Unfreeze' : 'Freeze' }}</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" *ngSwitchCase="'kyc'">
+        <ul class="files">
+          <li *ngFor="let d of c.documents">
+            <app-icon name="file" [size]="20"></app-icon>
+            <div><strong>{{ docLabel[d.type] || d.type }}</strong><span class="muted small">Uploaded {{ d.uploadedAt | date: 'MMM d, y' }}<span *ngIf="d.expiresAt"> · expires {{ d.expiresAt | date: 'MMM y' }}</span></span></div>
+            <app-badge [value]="d.status"></app-badge>
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" *ngSwitchCase="'alerts'">
+        <app-empty-state *ngIf="!profile.alerts.length" icon="bell" title="No alerts" message="Transaction monitoring has not raised any alerts for this customer."></app-empty-state>
+        <ul class="list">
+          <li *ngFor="let a of profile.alerts">
+            <a class="list__item" [routerLink]="['/alerts', a.id]">
+              <app-badge [value]="a.priority"></app-badge>
+              <span class="list__main"><strong>{{ a.id }} · {{ a.ruleName }}</strong><span class="muted">{{ a.createdAt | date: 'MMM d, y' }} · {{ a.amount | money }}</span></span>
+              <app-badge [value]="a.status" kind="alert"></app-badge>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" *ngSwitchCase="'cases'">
+        <app-empty-state *ngIf="!profile.cases.length" icon="folder" title="No cases" message="No investigations have been opened for this customer."></app-empty-state>
+        <ul class="list">
+          <li *ngFor="let cs of profile.cases">
+            <a class="list__item" [routerLink]="['/cases', cs.id]">
+              <app-badge [value]="cs.priority"></app-badge>
+              <span class="list__main"><strong>{{ cs.id }}</strong><span class="muted truncate">{{ cs.title }}</span></span>
+              <app-badge [value]="cs.status" kind="case"></app-badge>
+            </a>
+          </li>
+        </ul>
+      </section>
+    </ng-container>
+  </div>
+
+  <aside class="detail-grid__side">
+    <section class="card">
+      <div class="profile-mini">
+        <app-risk-score [score]="c.riskScore" [level]="c.riskLevel" [size]="64"></app-risk-score>
+        <div>
+          <strong>{{ c.name }}</strong>
+          <div class="chips mt-sm">
+            <span class="chip chip--sm chip--pep" *ngIf="c.pep">PEP</span>
+            <span class="chip chip--sm chip--sanction" *ngIf="c.sanctionsHit">Sanctions</span>
+            <span class="chip chip--sm" *ngIf="c.adverseMedia">Adverse media</span>
+            <span class="chip chip--sm" *ngIf="!c.pep && !c.sanctionsHit && !c.adverseMedia">No risk flags</span>
+          </div>
+        </div>
+      </div>
+      <dl class="dl">
+        <dt>Country</dt><dd>{{ c.country | flag }} {{ c.country | countryName }}</dd>
+        <dt>Industry</dt><dd>{{ c.industry }}</dd>
+        <dt *ngIf="c.occupation">Occupation</dt><dd *ngIf="c.occupation">{{ c.occupation }}</dd>
+        <dt *ngIf="c.dob">Date of birth</dt><dd *ngIf="c.dob">{{ c.dob | date: 'MMM d, y' }}</dd>
+        <dt>Email</dt><dd class="truncate">{{ c.email }}</dd>
+        <dt>Phone</dt><dd>{{ c.phone }}</dd>
+        <dt>Address</dt><dd>{{ c.address }}</dd>
+        <dt>Relationship mgr.</dt><dd>{{ c.relationshipManager }}</dd>
+      </dl>
+    </section>
+  </aside>
+</div>
+
+<app-modal [open]="overrideOpen" title="Override risk rating" size="sm" (close)="overrideOpen = false">
+  <p>The calculated rating is <strong>{{ c.riskScore }}</strong>. Overrides are audited and reviewed quarterly.</p>
+  <label class="field">
+    <span class="field__label">New rating</span>
+    <select class="input" [(ngModel)]="overrideLevel">
+      <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option>
+    </select>
+  </label>
+  <label class="field">
+    <span class="field__label">Justification *</span>
+    <textarea class="input" rows="3" [(ngModel)]="overrideReason" placeholder="Why does the model rating not reflect this customer's true risk?"></textarea>
+  </label>
+  <div modal-footer>
+    <button class="btn btn--ghost" (click)="overrideOpen = false">Cancel</button>
+    <button class="btn btn--primary" [disabled]="overrideReason.trim().length < 10 || busy" (click)="saveOverride()">Save override</button>
+  </div>
+</app-modal>

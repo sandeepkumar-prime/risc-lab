@@ -1,0 +1,114 @@
+<div class="shell" [class.shell--collapsed]="collapsed" [class.shell--menu-open]="sidebarOpen">
+  <div class="progress" *ngIf="loading$ | async"><div class="progress__bar"></div></div>
+
+  <aside class="sidebar" aria-label="Primary">
+    <div class="sidebar__brand">
+      <span class="brand-mark"><app-icon name="shield" [size]="20" [stroke]="2.4"></app-icon></span>
+      <span class="sidebar__brand-text">RiskGuard <small>Financial Crime Suite</small></span>
+    </div>
+    <nav class="sidebar__nav">
+      <div class="sidebar__section" *ngFor="let section of sections$ | async">
+        <span class="sidebar__section-title">{{ section.name }}</span>
+        <a *ngFor="let item of section.items" class="sidebar__link" [routerLink]="item.link" routerLinkActive="sidebar__link--active" [attr.title]="collapsed ? item.label : null">
+          <app-icon [name]="item.icon"></app-icon>
+          <span class="sidebar__label">{{ item.label }}</span>
+        </a>
+      </div>
+    </nav>
+    <button class="sidebar__collapse" (click)="toggleCollapsed()" [attr.aria-label]="collapsed ? 'Expand sidebar' : 'Collapse sidebar'">
+      <app-icon [name]="collapsed ? 'chevron-right' : 'chevron-left'"></app-icon>
+      <span class="sidebar__label">Collapse</span>
+    </button>
+  </aside>
+  <div class="sidebar-scrim" (click)="sidebarOpen = false"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn--ghost btn--icon topbar__menu" (click)="sidebarOpen = !sidebarOpen" aria-label="Open menu"><app-icon name="menu"></app-icon></button>
+
+      <div class="global-search" (appClickOutside)="searchOpen = false">
+        <app-icon name="search" [size]="16"></app-icon>
+        <input type="search" placeholder="Search customers, alerts, cases…" [ngModel]="searchTerm" (ngModelChange)="onSearch($event)" (focus)="searchOpen = true" aria-label="Global search" />
+        <div class="dropdown dropdown--search" *ngIf="searchOpen && searchTerm.trim().length >= 2">
+          <ng-container *ngIf="searchResults$ | async as r; else searching">
+            <ng-container *ngIf="hasResults(r); else noResults">
+              <div class="dropdown__group" *ngIf="r.customers.length">
+                <span class="dropdown__title">Customers</span>
+                <a *ngFor="let c of r.customers" [routerLink]="['/customers', c.id]" class="dropdown__item">
+                  <app-icon name="user" [size]="14"></app-icon><span>{{ c.name }}</span><small>{{ c.id }}</small>
+                </a>
+              </div>
+              <div class="dropdown__group" *ngIf="r.alerts.length">
+                <span class="dropdown__title">Alerts</span>
+                <a *ngFor="let a of r.alerts" [routerLink]="['/alerts', a.id]" class="dropdown__item">
+                  <app-icon name="bell" [size]="14"></app-icon><span>{{ a.id }} · {{ a.customerName }}</span><small>{{ a.ruleCode }}</small>
+                </a>
+              </div>
+              <div class="dropdown__group" *ngIf="r.cases.length">
+                <span class="dropdown__title">Cases</span>
+                <a *ngFor="let c of r.cases" [routerLink]="['/cases', c.id]" class="dropdown__item">
+                  <app-icon name="folder" [size]="14"></app-icon><span>{{ c.id }} · {{ c.customerName }}</span><small>{{ c.status | statusLabel: 'case' }}</small>
+                </a>
+              </div>
+            </ng-container>
+          </ng-container>
+          <ng-template #searching><div class="dropdown__empty">Searching…</div></ng-template>
+          <ng-template #noResults><div class="dropdown__empty">No matches for “{{ searchTerm }}”</div></ng-template>
+        </div>
+      </div>
+
+      <div class="topbar__actions">
+        <button class="btn btn--ghost btn--icon" (click)="toggleTheme()" [attr.aria-label]="dark ? 'Switch to light theme' : 'Switch to dark theme'">
+          <app-icon [name]="dark ? 'sun' : 'moon'"></app-icon>
+        </button>
+
+        <div class="topbar__menu-wrap" (appClickOutside)="notificationsOpen = false">
+          <button class="btn btn--ghost btn--icon topbar__bell" (click)="notificationsOpen = !notificationsOpen" aria-label="Notifications">
+            <app-icon name="bell"></app-icon>
+            <span class="topbar__dot" *ngIf="(unread$ | async) as unread">{{ unread }}</span>
+          </button>
+          <div class="dropdown dropdown--right dropdown--wide" *ngIf="notificationsOpen">
+            <div class="dropdown__header">
+              <strong>Notifications</strong>
+              <button class="btn btn--link btn--sm" (click)="markAllRead()">Mark all read</button>
+            </div>
+            <button *ngFor="let n of notifications$ | async" class="dropdown__item dropdown__item--notification" [class.is-unread]="!n.read" (click)="openNotification(n)">
+              <span class="dropdown__unread" *ngIf="!n.read"></span>
+              <span>
+                <strong>{{ n.title }}</strong>
+                <span class="muted">{{ n.message }}</span>
+                <small>{{ n.at | relativeTime }}</small>
+              </span>
+            </button>
+            <div class="dropdown__empty" *ngIf="!(notifications$ | async)?.length">You're all caught up.</div>
+          </div>
+        </div>
+
+        <div class="topbar__menu-wrap" *ngIf="user$ | async as user" (appClickOutside)="userMenuOpen = false">
+          <button class="topbar__user" (click)="userMenuOpen = !userMenuOpen" aria-label="Account menu">
+            <app-avatar [name]="user.name" [size]="32"></app-avatar>
+            <span class="topbar__user-text">
+              <strong>{{ user.name }}</strong>
+              <small>{{ user.role | statusLabel: 'role' }}</small>
+            </span>
+            <app-icon name="chevron-down" [size]="14"></app-icon>
+          </button>
+          <div class="dropdown dropdown--right" *ngIf="userMenuOpen">
+            <div class="dropdown__header dropdown__header--stack">
+              <strong>{{ user.name }}</strong>
+              <span class="muted">{{ user.email }}</span>
+              <span class="muted">{{ user.team }}</span>
+            </div>
+            <a class="dropdown__item" routerLink="/alerts" [queryParams]="{ assignee: 'me', status: 'open' }"><app-icon name="bell" [size]="14"></app-icon> My open alerts</a>
+            <a class="dropdown__item" routerLink="/cases" [queryParams]="{ assignee: 'me', status: 'active' }"><app-icon name="folder" [size]="14"></app-icon> My active cases</a>
+            <button class="dropdown__item" (click)="logout()"><app-icon name="logout" [size]="14"></app-icon> Sign out</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="content" id="main">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+</div>

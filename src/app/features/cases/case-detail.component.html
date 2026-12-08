@@ -1,0 +1,170 @@
+<app-skeleton *ngIf="loading" [rows]="6" [height]="60"></app-skeleton>
+<app-error-state *ngIf="error" [message]="error" title="Could not load case" (retry)="reload()"></app-error-state>
+
+<ng-container *ngIf="data && !loading">
+  <app-page-header [title]="data.id" [subtitle]="data.title" [crumbs]="[{ label: 'Cases', link: '/cases' }, { label: data.id }]">
+    <span header-badge><app-badge [value]="data.status" kind="case"></app-badge></span>
+    <ng-container *ngFor="let t of transitions">
+      <button class="btn" [ngClass]="t.to === 'closed' ? 'btn--secondary' : 'btn--primary'" [disabled]="!t.allowed || busy" (click)="runTransition(t)" [attr.title]="t.allowed ? null : 'Requires ' + (t.roles || []).join(' / ')">
+        <app-icon *ngIf="!t.allowed" name="lock" [size]="14"></app-icon> {{ t.label }}
+      </button>
+    </ng-container>
+  </app-page-header>
+
+  <section class="card card--stepper">
+    <app-workflow-stepper [status]="data.status" [reached]="reached"></app-workflow-stepper>
+  </section>
+
+  <div class="detail-grid">
+    <div class="detail-grid__main">
+      <app-tabs [tabs]="tabs" [active]="tab" (activeChange)="tab = $event"></app-tabs>
+
+      <ng-container [ngSwitch]="tab">
+        <section class="card" *ngSwitchCase="'overview'">
+          <div class="kv-grid">
+            <div><span>Type</span><strong>{{ data.type | uppercase }}</strong></div>
+            <div><span>Exposure</span><strong>{{ data.totalAmount | money }}</strong></div>
+            <div><span>Opened</span><strong>{{ data.createdAt | date: 'MMM d, y' }}</strong></div>
+            <div><span>Due</span><strong [class.text-danger]="isActive && (data.dueAt | isPast)">{{ data.dueAt | date: 'MMM d, y' }}</strong></div>
+            <div><span>Linked alerts</span><strong>{{ data.alerts.length }}</strong></div>
+            <div><span>Last activity</span><strong>{{ data.updatedAt | relativeTime }}</strong></div>
+          </div>
+
+          <div class="section-head">
+            <h3 class="section-title">Summary of concern</h3>
+            <button class="btn btn--link btn--sm" *ngIf="isActive && !editingSummary" (click)="startEditSummary()"><app-icon name="edit" [size]="14"></app-icon> Edit</button>
+          </div>
+          <ng-container *ngIf="editingSummary; else summaryView">
+            <textarea class="input" rows="5" [(ngModel)]="summaryDraft"></textarea>
+            <div class="form-actions form-actions--inline">
+              <button class="btn btn--ghost btn--sm" (click)="editingSummary = false">Cancel</button>
+              <button class="btn btn--primary btn--sm" (click)="saveSummary()">Save summary</button>
+            </div>
+          </ng-container>
+          <ng-template #summaryView><p class="prose">{{ data.summary || 'No summary recorded.' }}</p></ng-template>
+
+          <div class="banner banner--info" *ngIf="data.resolution"><app-icon name="info" [size]="16"></app-icon> Resolution: {{ data.resolution }}</div>
+
+          <h3 class="section-title">Linked alerts</h3>
+          <app-empty-state *ngIf="!data.alerts.length" icon="bell" title="No linked alerts" message="This case was opened from a referral rather than transaction monitoring."></app-empty-state>
+          <ul class="list">
+            <li *ngFor="let a of data.alerts">
+              <a class="list__item" [routerLink]="['/alerts', a.id]">
+                <app-badge [value]="a.priority"></app-badge>
+                <span class="list__main"><strong>{{ a.id }} · {{ a.ruleName }}</strong><span class="muted">{{ a.createdAt | date: 'MMM d, y' }} · {{ a.transactionIds.length }} transactions</span></span>
+                <span class="list__meta">{{ a.amount | money }}</span>
+              </a>
+            </li>
+          </ul>
+
+          <h3 class="section-title" *ngIf="counterparties.length">Top counterparties</h3>
+          <table class="table table--compact" *ngIf="counterparties.length">
+            <thead><tr><th>Counterparty</th><th>Country</th><th class="num">Txns</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let c of counterparties | slice: 0:6">
+                <td>{{ c.name }}</td><td>{{ c.country | flag }} {{ c.country | countryName }}</td><td class="num">{{ c.count }}</td><td class="num">{{ c.amount | money }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card card--flush" *ngSwitchCase="'transactions'">
+          <app-empty-state *ngIf="!data.transactions.length" icon="transactions" title="No transactions linked"></app-empty-state>
+          <div class="table-wrap" *ngIf="data.transactions.length">
+            <table class="table">
+              <thead><tr><th>Date</th><th>ID</th><th>Channel</th><th>Counterparty</th><th class="num">Amount</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let t of data.transactions">
+                  <td>{{ t.date | date: 'MMM d, y HH:mm' }}</td>
+                  <td class="mono">{{ t.id }}</td>
+                  <td><span class="chip chip--sm">{{ t.channel | uppercase }}</span></td>
+                  <td>{{ t.counterparty }} <span class="muted">{{ t.counterpartyCountry | flag }}</span></td>
+                  <td class="num" [class.text-success]="t.direction === 'in'" [class.text-danger]="t.direction === 'out'">{{ t.direction === 'in' ? '+' : '−' }}{{ t.amount | money }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" *ngSwitchCase="'notes'">
+          <app-notes [notes]="data.notes" [busy]="noteBusy" [readonly]="!isActive" (add)="addNote($event)"></app-notes>
+        </section>
+
+        <section class="card" *ngSwitchCase="'documents'">
+          <label class="dropzone" *ngIf="isActive" [class.is-over]="dragOver" (dragover)="$event.preventDefault(); dragOver = true" (dragleave)="dragOver = false" (drop)="$event.preventDefault(); onFiles($event.dataTransfer?.files ?? null)">
+            <app-icon name="upload" [size]="24"></app-icon>
+            <strong>Drop evidence files here or click to browse</strong>
+            <span class="muted small">PDF, images, spreadsheets · max 10 MB each</span>
+            <input type="file" multiple hidden (change)="onFiles($any($event.target).files)" />
+          </label>
+          <app-empty-state *ngIf="!data.documents.length" icon="paperclip" title="No evidence attached"></app-empty-state>
+          <ul class="files">
+            <li *ngFor="let d of data.documents">
+              <app-icon name="file" [size]="20"></app-icon>
+              <div><strong>{{ d.name }}</strong><span class="muted small">{{ d.size | fileSize }} · {{ d.uploadedBy }} · {{ d.uploadedAt | date: 'MMM d, y' }}</span></div>
+              <button *ngIf="isActive" class="btn btn--ghost btn--icon btn--sm" (click)="removeDocument(d)" [attr.aria-label]="'Remove ' + d.name"><app-icon name="trash" [size]="16"></app-icon></button>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card" *ngSwitchCase="'timeline'">
+          <app-timeline [events]="data.timeline"></app-timeline>
+        </section>
+      </ng-container>
+    </div>
+
+    <aside class="detail-grid__side">
+      <section class="card">
+        <header class="card__header"><h2>Subject</h2><a class="btn btn--link btn--sm" [routerLink]="['/customers', data.customer.id]">Profile</a></header>
+        <div class="profile-mini">
+          <app-risk-score [score]="data.customer.riskScore" [level]="data.customer.riskLevel" [size]="56"></app-risk-score>
+          <div>
+            <strong>{{ data.customer.name }}</strong>
+            <div class="muted small">{{ data.customer.id }} · {{ data.customer.country | countryName }}</div>
+            <div class="chips mt-sm">
+              <app-badge *ngIf="data.customer.pep" value="high" label="PEP" [dot]="false"></app-badge>
+              <app-badge *ngIf="data.customer.sanctionsHit" value="critical" label="Sanctions" [dot]="false"></app-badge>
+              <app-badge *ngIf="data.customer.adverseMedia" value="medium" label="Adverse media" [dot]="false"></app-badge>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card__header"><h2>Ownership</h2></header>
+        <label class="field">
+          <span class="field__label">Investigator</span>
+          <select class="input" [ngModel]="data.assigneeId || ''" (ngModelChange)="assign($event)" [disabled]="!isActive">
+            <option value="">Team queue</option>
+            <option *ngFor="let u of investigators$ | async" [value]="u.id">{{ u.name }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field__label">Priority</span>
+          <select class="input" [ngModel]="data.priority" (ngModelChange)="setPriority($event)" [disabled]="!isActive">
+            <option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="card">
+        <header class="card__header"><h2>Regulatory filing</h2></header>
+        <ng-container *ngIf="sar; else noSar">
+          <div class="sar-mini">
+            <app-icon name="file" [size]="22"></app-icon>
+            <div>
+              <a class="link-strong" *appHasRole="['investigator', 'compliance_officer', 'admin']; else sarPlain" [routerLink]="['/sar', sar.id]">{{ sar.id }}</a>
+              <ng-template #sarPlain><strong>{{ sar.id }}</strong></ng-template>
+              <div class="muted small">{{ sar.jurisdiction }}{{ sar.referenceNo ? ' · ' + sar.referenceNo : '' }}</div>
+            </div>
+            <app-badge [value]="sar.status" kind="sar"></app-badge>
+          </div>
+        </ng-container>
+        <ng-template #noSar>
+          <p class="muted small">No suspicious activity report has been drafted for this case.</p>
+          <button *appHasRole="['investigator', 'compliance_officer', 'admin']" class="btn btn--secondary btn--block btn--sm" [disabled]="!isActive || busy" (click)="draftSar()"><app-icon name="file" [size]="14"></app-icon> Draft SAR</button>
+        </ng-template>
+      </section>
+    </aside>
+  </div>
+</ng-container>

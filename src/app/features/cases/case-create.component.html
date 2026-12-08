@@ -1,0 +1,89 @@
+<app-page-header title="Open a new case" subtitle="Start an investigation for a customer, optionally linking open alerts." [crumbs]="[{ label: 'Cases', link: '/cases' }, { label: 'New case' }]"></app-page-header>
+
+<form class="form-layout" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <section class="card">
+    <h2 class="card__title">Subject</h2>
+    <div class="field typeahead" *ngIf="!customer; else chosen" (appClickOutside)="suggestions = []">
+      <span class="field__label">Customer *</span>
+      <div class="input-icon">
+        <app-icon name="search" [size]="16"></app-icon>
+        <input class="input" formControlName="customerSearch" placeholder="Search by name or customer ID…" autocomplete="off" appAutofocus />
+      </div>
+      <div class="dropdown dropdown--inline" *ngIf="suggestions.length">
+        <button type="button" class="dropdown__item" *ngFor="let c of suggestions" (click)="selectCustomer(c)">
+          <app-badge [value]="c.riskLevel" [dot]="false"></app-badge><span>{{ c.name }}</span><small>{{ c.id }} · {{ c.country }}</small>
+        </button>
+      </div>
+      <span class="field__error" *ngIf="invalid('customerId') || (form.controls.customerId.touched && !customer)">Select the customer under investigation.</span>
+    </div>
+    <ng-template #chosen>
+      <div class="selected-entity" *ngIf="customer">
+        <app-risk-score [score]="customer.riskScore" [level]="customer.riskLevel"></app-risk-score>
+        <div>
+          <strong>{{ customer.name }}</strong>
+          <div class="muted small">{{ customer.id }} · {{ customer.industry }} · {{ customer.country | countryName }}</div>
+        </div>
+        <button type="button" class="btn btn--ghost btn--sm" (click)="clearCustomer()">Change</button>
+      </div>
+    </ng-template>
+
+    <div class="field" *ngIf="customer">
+      <span class="field__label">Link open alerts ({{ form.controls.alertIds.value.length }} selected · {{ linkedAmount | money }})</span>
+      <p class="muted small" *ngIf="!openAlerts.length">This customer has no open alerts.</p>
+      <label class="check-row" *ngFor="let a of openAlerts">
+        <input type="checkbox" [checked]="form.controls.alertIds.value.includes(a.id)" (change)="toggleAlert(a.id)" />
+        <span class="mono">{{ a.id }}</span>
+        <span>{{ a.ruleName }}</span>
+        <app-badge [value]="a.priority" [dot]="false"></app-badge>
+        <span class="muted">{{ a.amount | money }}</span>
+      </label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="card__title">Case details</h2>
+    <label class="field">
+      <span class="field__label">Title *</span>
+      <input class="input" formControlName="title" maxlength="120" />
+      <span class="field__error" *ngIf="invalid('title')">Title must be 8–120 characters.</span>
+    </label>
+    <div class="form-row">
+      <label class="field">
+        <span class="field__label">Case type</span>
+        <select class="input" formControlName="type">
+          <option value="aml">AML – money laundering</option>
+          <option value="fraud">Fraud</option>
+          <option value="sanctions">Sanctions</option>
+          <option value="kyc">KYC / CDD</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field__label">Priority</span>
+        <select class="input" formControlName="priority">
+          <option value="critical">Critical (10-day SLA)</option>
+          <option value="high">High (20-day SLA)</option>
+          <option value="medium">Medium (30-day SLA)</option>
+          <option value="low">Low (45-day SLA)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field__label">Investigator</span>
+        <select class="input" formControlName="assigneeId">
+          <option value="">Team queue</option>
+          <option *ngFor="let u of investigators$ | async" [value]="u.id">{{ u.name }}</option>
+        </select>
+      </label>
+    </div>
+    <label class="field">
+      <span class="field__label">Summary of concern *</span>
+      <textarea class="input" rows="5" formControlName="summary" placeholder="What activity prompted this investigation, and what do you need to establish?"></textarea>
+      <span class="field__hint">{{ form.controls.summary.value.length }} characters (min 20)</span>
+      <span class="field__error" *ngIf="invalid('summary')">Provide at least 20 characters describing the concern.</span>
+    </label>
+  </section>
+
+  <div class="form-actions">
+    <a class="btn btn--ghost" routerLink="/cases">Cancel</a>
+    <button class="btn btn--primary" type="submit" [disabled]="submitting"><app-icon name="folder" [size]="16"></app-icon> {{ submitting ? 'Creating…' : 'Create case' }}</button>
+  </div>
+</form>

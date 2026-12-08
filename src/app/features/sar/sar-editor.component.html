@@ -1,0 +1,128 @@
+<app-error-state *ngIf="error" title="Could not load SAR" [message]="error"></app-error-state>
+<app-skeleton *ngIf="!sar && !error" [rows]="10"></app-skeleton>
+
+<ng-container *ngIf="sar">
+  <app-page-header [title]="sar.id + ' · ' + sar.customerName" [subtitle]="'Prepared by ' + sar.preparedBy + ' · created ' + (sar.createdAt | date: 'MMM d, y')" [crumbs]="[{ label: 'SAR filings', link: '/sar' }, { label: sar.id }]">
+    <span header-badge><app-badge [value]="sar.status" kind="sar"></app-badge></span>
+    <a class="btn btn--secondary" [routerLink]="['/cases', sar.caseId]"><app-icon name="folder" [size]="16"></app-icon> {{ sar.caseId }}</a>
+    <ng-container *ngIf="editable">
+      <button class="btn btn--secondary" [disabled]="busy || !form.dirty" (click)="save()">Save draft</button>
+      <button class="btn btn--primary" [disabled]="busy" (click)="submit()"><app-icon name="send" [size]="16"></app-icon> Submit for review</button>
+    </ng-container>
+    <ng-container *ngIf="isReviewer">
+      <button class="btn btn--secondary" *ngIf="sar.status === 'in_review' || sar.status === 'approved'" (click)="returnToPreparer()">Return to preparer</button>
+      <button class="btn btn--primary" *ngIf="sar.status === 'in_review'" [disabled]="isPreparer" [title]="isPreparer ? 'Four-eyes principle: you prepared this SAR' : ''" (click)="approve()"><app-icon name="check" [size]="16"></app-icon> Approve</button>
+      <button class="btn btn--primary" *ngIf="sar.status === 'approved'" (click)="file()"><app-icon name="send" [size]="16"></app-icon> File with regulator</button>
+    </ng-container>
+  </app-page-header>
+
+  <div class="card card--stepper">
+    <ol class="stepper">
+      <li *ngFor="let s of flow; let i = index" class="stepper__step" [class.is-done]="i < flowIndex || sar.status === 'filed'" [class.is-current]="i === flowIndex && sar.status !== 'filed'">
+        <span class="stepper__dot"><app-icon *ngIf="i < flowIndex || sar.status === 'filed'; else num" name="check" [size]="12"></app-icon><ng-template #num>{{ i + 1 }}</ng-template></span>
+        <span class="stepper__label">{{ s | statusLabel: 'sar' }}</span>
+      </li>
+    </ol>
+  </div>
+
+  <div class="banner banner--danger" *ngIf="sar.status === 'rejected'"><app-icon name="message" [size]="16"></app-icon><span><strong>Returned by {{ sar.reviewer }}:</strong> {{ sar.reviewComment }}</span></div>
+  <div class="banner banner--info" *ngIf="sar.status === 'in_review' && isReviewer && isPreparer"><app-icon name="info" [size]="16"></app-icon> You prepared this SAR, so a different compliance officer must approve it.</div>
+  <div class="banner banner--info" *ngIf="sar.status === 'in_review' && !isReviewer"><app-icon name="clock" [size]="16"></app-icon> Awaiting compliance officer review. The SAR is read-only until it is returned or approved.</div>
+  <div class="banner banner--success" *ngIf="sar.status === 'filed'"><app-icon name="check" [size]="16"></app-icon><span>Filed with {{ sar.jurisdiction }} on {{ sar.filedAt | date: 'MMM d, y, h:mm a' }} · reference <strong class="mono">{{ sar.referenceNo }}</strong></span></div>
+
+  <div class="detail-grid">
+    <form class="detail-grid__main" [formGroup]="form" novalidate>
+      <section class="card">
+        <h2 class="card__title">Filing details</h2>
+        <div class="form-row">
+          <label class="field">
+            <span class="field__label">Jurisdiction / FIU</span>
+            <select class="input" formControlName="jurisdiction"><option *ngFor="let j of jurisdictions" [value]="j">{{ j }}</option></select>
+          </label>
+          <label class="field">
+            <span class="field__label">Total suspicious amount (USD) *</span>
+            <input class="input" type="number" min="0" step="0.01" formControlName="amount" />
+            <span class="field__error" *ngIf="err('amount')">Enter an amount greater than zero.</span>
+          </label>
+        </div>
+        <div class="form-row">
+          <label class="field">
+            <span class="field__label">Activity start *</span>
+            <input class="input" type="date" formControlName="activityStart" />
+          </label>
+          <label class="field">
+            <span class="field__label">Activity end *</span>
+            <input class="input" type="date" formControlName="activityEnd" />
+            <span class="field__error" *ngIf="form.hasError('dateRange')">End date must be on or after the start date.</span>
+          </label>
+        </div>
+        <div class="field">
+          <span class="field__label">Typologies *</span>
+          <div class="chips">
+            <button type="button" *ngFor="let t of typologyOptions" class="chip-toggle" [class.is-active]="hasTypology(t)" [disabled]="!editable" (click)="toggleTypology(t)">{{ t }}</button>
+          </div>
+          <span class="field__error" *ngIf="err('typologies')">Select at least one typology.</span>
+        </div>
+      </section>
+
+      <section class="card mt">
+        <header class="card__header">
+          <div><h2>Subjects</h2><p class="muted">Persons or entities involved in the activity</p></div>
+          <button type="button" class="btn btn--secondary btn--sm" *ngIf="editable" (click)="addSubject()"><app-icon name="plus" [size]="14"></app-icon> Add subject</button>
+        </header>
+        <div formArrayName="subjects" class="subject-list">
+          <div class="subject-row" *ngFor="let s of subjects.controls; let i = index" [formGroupName]="i">
+            <label class="field">
+              <span class="field__label">Name *</span>
+              <input class="input" formControlName="name" />
+              <span class="field__error" *ngIf="err('subjects.' + i + '.name')">Name is required.</span>
+            </label>
+            <label class="field">
+              <span class="field__label">Role</span>
+              <select class="input" formControlName="role">
+                <option>Primary subject</option><option>Associated party</option><option>Beneficial owner</option><option>Counterparty</option><option>Signatory</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">ID / reference</span>
+              <input class="input" formControlName="idNumber" />
+            </label>
+            <button type="button" class="btn btn--ghost btn--icon" *ngIf="editable && subjects.length > 1" (click)="removeSubject(i)" aria-label="Remove subject"><app-icon name="trash" [size]="16"></app-icon></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card mt">
+        <header class="card__header">
+          <div><h2>Narrative *</h2><p class="muted">Explain who, what, when, where, why and how.</p></div>
+          <span class="counter" [class.text-danger]="narrativeLength < minNarrative" [class.text-success]="narrativeLength >= minNarrative">{{ narrativeLength }} / {{ minNarrative }} min</span>
+        </header>
+        <textarea class="input narrative" rows="12" formControlName="narrative"></textarea>
+        <span class="field__error" *ngIf="err('narrative')">The narrative must be at least {{ minNarrative }} characters.</span>
+      </section>
+    </form>
+
+    <aside class="detail-grid__side">
+      <section class="card">
+        <h2 class="card__title">Filing checklist</h2>
+        <ul class="checklist">
+          <li *ngFor="let c of checklist" [class.is-ok]="c.ok"><app-icon [name]="c.ok ? 'check' : 'x'" [size]="14"></app-icon> {{ c.label }}</li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2 class="card__title">Narrative guide</h2>
+        <ul class="guide-list"><li *ngFor="let p of prompts">{{ p }}</li></ul>
+      </section>
+      <section class="card">
+        <h2 class="card__title">Record</h2>
+        <dl class="dl">
+          <dt>Case</dt><dd><a class="link-strong" [routerLink]="['/cases', sar.caseId]">{{ sar.caseId }}</a></dd>
+          <dt>Customer</dt><dd><a class="link-strong" [routerLink]="['/customers', sar.customerId]">{{ sar.customerId }}</a></dd>
+          <dt>Prepared by</dt><dd>{{ sar.preparedBy }}</dd>
+          <dt *ngIf="sar.reviewer">Reviewer</dt><dd *ngIf="sar.reviewer">{{ sar.reviewer }}</dd>
+          <dt>Last updated</dt><dd>{{ sar.updatedAt | relativeTime }}</dd>
+        </dl>
+      </section>
+    </aside>
+  </div>
+</ng-container>

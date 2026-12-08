@@ -1,0 +1,135 @@
+<app-page-header title="Transactions" subtitle="Explore customer activity across all channels and drill into anything that looks unusual.">
+  <button class="btn btn--secondary" (click)="exportCsv()" [disabled]="!result?.total || exporting"><app-icon name="download" [size]="16"></app-icon> {{ exporting ? 'Exporting…' : 'Export CSV' }}</button>
+</app-page-header>
+
+<div class="grid grid--stats" *ngIf="result">
+  <div class="stat-card stat-card--slate"><div class="stat-card__icon"><app-icon name="list" [size]="20"></app-icon></div><div class="stat-card__body"><span class="stat-card__label">Matching transactions</span><strong class="stat-card__value">{{ result.total | number }}</strong></div></div>
+  <div class="stat-card stat-card--green"><div class="stat-card__icon"><app-icon name="arrow-down-left" [size]="20"></app-icon></div><div class="stat-card__body"><span class="stat-card__label">Total inflow</span><strong class="stat-card__value">{{ result.totals.inflow | money: 'USD':true }}</strong></div></div>
+  <div class="stat-card stat-card--red"><div class="stat-card__icon"><app-icon name="arrow-up-right" [size]="20"></app-icon></div><div class="stat-card__body"><span class="stat-card__label">Total outflow</span><strong class="stat-card__value">{{ result.totals.outflow | money: 'USD':true }}</strong><span class="stat-card__hint">Net {{ net | money: 'USD':true }}</span></div></div>
+  <button type="button" class="stat-card stat-card--amber stat-card--button" (click)="update({ flagged: filters.flagged === 'true' ? '' : 'true' })">
+    <div class="stat-card__icon"><app-icon name="flag" [size]="20"></app-icon></div>
+    <div class="stat-card__body"><span class="stat-card__label">Flagged by monitoring</span><strong class="stat-card__value">{{ result.totals.flagged | number }}</strong><span class="stat-card__hint">{{ filters.flagged === 'true' ? 'Showing flagged only · click to clear' : 'Click to show only flagged' }}</span></div>
+  </button>
+</div>
+
+<section class="card card--flush mt">
+  <form class="toolbar" (ngSubmit)="update({ q: searchBox.value })">
+    <div class="input-icon">
+      <app-icon name="search" [size]="16"></app-icon>
+      <input #searchBox class="input" type="search" placeholder="Search ID, customer, counterparty or description…" [value]="filters.q" (search)="update({ q: searchBox.value })" aria-label="Search transactions" />
+    </div>
+    <select class="input" [ngModel]="filters.direction" name="direction" (ngModelChange)="update({ direction: $event })" aria-label="Direction">
+      <option value="">In &amp; out</option>
+      <option value="in">Inbound only</option>
+      <option value="out">Outbound only</option>
+    </select>
+    <select class="input" [ngModel]="filters.flagged" name="flagged" (ngModelChange)="update({ flagged: $event })" aria-label="Monitoring flag">
+      <option value="">Flagged &amp; unflagged</option>
+      <option value="true">Flagged only</option>
+      <option value="false">Not flagged</option>
+    </select>
+    <button type="button" class="btn btn--ghost" (click)="showAdvanced = !showAdvanced" [attr.aria-expanded]="showAdvanced">
+      <app-icon name="filter" [size]="14"></app-icon> More filters <app-icon [name]="showAdvanced ? 'chevron-up' : 'chevron-down'" [size]="14"></app-icon>
+    </button>
+    <button type="button" class="btn btn--ghost" *ngIf="activeFilterCount" (click)="clearFilters()"><app-icon name="x" [size]="14"></app-icon> Clear ({{ activeFilterCount }})</button>
+  </form>
+
+  <div class="filter-panel">
+    <div class="chip-toggle-group" role="group" aria-label="Channels">
+      <span class="filter-panel__label">Channel</span>
+      <button type="button" *ngFor="let c of channels" class="chip-toggle" [class.is-active]="hasChannel(c)" (click)="toggleChannel(c)" [attr.aria-pressed]="hasChannel(c)">{{ c | uppercase }}</button>
+    </div>
+    <div class="chip-toggle-group" role="group" aria-label="Quick date ranges">
+      <span class="filter-panel__label">Period</span>
+      <button type="button" *ngFor="let r of quickRanges" class="chip-toggle" (click)="setRange(r.days)">{{ r.label }}</button>
+    </div>
+  </div>
+
+  <div class="filter-panel filter-panel--grid" *ngIf="showAdvanced">
+    <label class="field"><span class="field__label">From</span><input class="input" type="date" [value]="filters.from" (change)="update({ from: $any($event.target).value })" /></label>
+    <label class="field"><span class="field__label">To</span><input class="input" type="date" [value]="filters.to" (change)="update({ to: $any($event.target).value })" /></label>
+    <label class="field"><span class="field__label">Min amount (USD)</span><input class="input" type="number" min="0" step="100" [value]="filters.minAmount" (change)="update({ minAmount: $any($event.target).value })" placeholder="0" /></label>
+    <label class="field"><span class="field__label">Max amount (USD)</span><input class="input" type="number" min="0" step="100" [value]="filters.maxAmount" (change)="update({ maxAmount: $any($event.target).value })" placeholder="No limit" /></label>
+    <label class="field">
+      <span class="field__label">Counterparty country</span>
+      <select class="input" [ngModel]="filters.country" (ngModelChange)="update({ country: $event })">
+        <option value="">Any country</option>
+        <option *ngFor="let c of countries$ | async" [value]="c.code">{{ c.code | flag }} {{ c.name }}</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="banner banner--info banner--flush" *ngIf="filters.customerId">
+    <app-icon name="user" [size]="16"></app-icon> Showing transactions for customer <a [routerLink]="['/customers', filters.customerId]">{{ filters.customerId }}</a>
+    <button class="btn btn--link btn--sm" (click)="update({ customerId: '' })">Show all customers</button>
+  </div>
+
+  <app-error-state *ngIf="error" [message]="error" (retry)="retry()"></app-error-state>
+  <app-skeleton *ngIf="loading && !result" [rows]="10" class="pad"></app-skeleton>
+
+  <ng-container *ngIf="!error && result">
+    <app-empty-state *ngIf="!result.items.length" icon="transactions" title="No transactions match" message="Adjust the filters or widen the date range.">
+      <button class="btn btn--secondary" (click)="clearFilters()">Clear filters</button>
+    </app-empty-state>
+
+    <div class="table-wrap" *ngIf="result.items.length" [class.is-loading]="loading">
+      <table class="table table--clickable">
+        <thead>
+          <tr>
+            <th appSort="date" [state]="sortState" (sortChange)="update($event)">Date</th>
+            <th appSort="id" [state]="sortState" (sortChange)="update($event)" class="hide-sm">ID</th>
+            <th appSort="customerName" [state]="sortState" (sortChange)="update($event)">Customer</th>
+            <th appSort="channel" [state]="sortState" (sortChange)="update($event)" class="hide-sm">Channel</th>
+            <th appSort="counterparty" [state]="sortState" (sortChange)="update($event)" class="hide-md">Counterparty</th>
+            <th appSort="amount" [state]="sortState" (sortChange)="update($event)" class="num">Amount</th>
+            <th class="hide-sm"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let t of result.items; trackBy: trackById" (click)="selected = t" tabindex="0" (keydown.enter)="selected = t">
+            <td><strong>{{ t.date | date: 'MMM d' }}</strong><div class="muted small">{{ t.date | date: 'HH:mm' }}</div></td>
+            <td class="mono hide-sm">{{ t.id }}</td>
+            <td><a [routerLink]="['/customers', t.customerId]" (click)="$event.stopPropagation()">{{ t.customerName }}</a><div class="muted small">{{ t.customerId }}</div></td>
+            <td class="hide-sm"><span class="chip chip--sm">{{ t.channel | uppercase }}</span></td>
+            <td class="hide-md">
+              {{ t.counterparty }}
+              <div class="small" [class.text-danger]="isHighRisk(t.counterpartyCountry)" [class.muted]="!isHighRisk(t.counterpartyCountry)">
+                {{ t.counterpartyCountry | flag }} {{ t.counterpartyCountry | countryName }}<span *ngIf="isHighRisk(t.counterpartyCountry)"> · high-risk</span>
+              </div>
+            </td>
+            <td class="num"><strong [class.text-success]="t.direction === 'in'">{{ t.direction === 'in' ? '+' : '−' }}{{ t.amount | money }}</strong></td>
+            <td class="hide-sm"><app-badge *ngIf="t.flagged" value="high" label="Flagged" [dot]="false"></app-badge></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <app-pagination [page]="filters.page" [pageSize]="filters.pageSize" [total]="result.total" [sizes]="[25, 50, 100]" (pageChange)="update({ page: $event })" (pageSizeChange)="update({ pageSize: $event })"></app-pagination>
+  </ng-container>
+</section>
+
+<app-modal [open]="!!selected" [title]="selected ? 'Transaction ' + selected.id : ''" (close)="selected = null">
+  <ng-container *ngIf="selected as t">
+    <div class="tx-hero" [class.tx-hero--in]="t.direction === 'in'">
+      <app-icon [name]="t.direction === 'in' ? 'arrow-down-left' : 'arrow-up-right'" [size]="22"></app-icon>
+      <div>
+        <strong>{{ t.direction === 'in' ? '+' : '−' }}{{ t.amount | money }}</strong>
+        <span class="muted">{{ t.direction === 'in' ? 'Received from' : 'Sent to' }} {{ t.counterparty }}</span>
+      </div>
+      <app-badge *ngIf="t.flagged" value="high" label="Flagged by monitoring" [dot]="false"></app-badge>
+    </div>
+    <dl class="dl dl--wide">
+      <dt>Date &amp; time</dt><dd>{{ t.date | date: 'EEEE, MMM d, y, HH:mm' }}</dd>
+      <dt>Channel</dt><dd>{{ t.channel | uppercase }}</dd>
+      <dt>Description</dt><dd>{{ t.description }}</dd>
+      <dt>Customer</dt><dd><a [routerLink]="['/customers', t.customerId]" (click)="selected = null">{{ t.customerName }}</a> ({{ t.customerId }})</dd>
+      <dt>Account</dt><dd class="mono">{{ t.accountId }}</dd>
+      <dt>Counterparty</dt><dd>{{ t.counterparty }}</dd>
+      <dt>Counterparty country</dt><dd [class.text-danger]="isHighRisk(t.counterpartyCountry)">{{ t.counterpartyCountry | flag }} {{ t.counterpartyCountry | countryName }}{{ isHighRisk(t.counterpartyCountry) ? ' (FATF high-risk / sanctioned)' : '' }}</dd>
+    </dl>
+  </ng-container>
+  <div modal-footer>
+    <a *ngIf="selected" class="btn btn--secondary" routerLink="/screening" [queryParams]="{ name: selected.counterparty, country: selected.counterpartyCountry }" (click)="selected = null"><app-icon name="shield-check" [size]="14"></app-icon> Screen counterparty</a>
+    <a *ngIf="selected" class="btn btn--secondary" routerLink="/transactions" [queryParams]="{ customerId: selected.customerId }" (click)="selected = null">All activity for customer</a>
+    <a *ngIf="selected?.flagged" class="btn btn--primary" routerLink="/alerts" [queryParams]="{ q: selected?.customerName, status: 'all' }" (click)="selected = null">Related alerts</a>
+  </div>
+</app-modal>

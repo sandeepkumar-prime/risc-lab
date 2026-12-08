@@ -1,0 +1,99 @@
+<app-page-header [title]="greeting" subtitle="Here is the current state of your financial crime programme.">
+  <button class="btn btn--secondary" (click)="reload()"><app-icon name="refresh" [size]="16"></app-icon> Refresh</button>
+  <a class="btn btn--primary" routerLink="/alerts" [queryParams]="{ status: 'open', assignee: 'me' }"><app-icon name="bell" [size]="16"></app-icon> My queue</a>
+</app-page-header>
+
+<ng-container *ngIf="state$ | async as state">
+  <ng-container *ngIf="state.loading">
+    <div class="grid grid--stats"><div class="skeleton skeleton--card" *ngFor="let i of [1, 2, 3, 4]"></div></div>
+    <div class="grid grid--2-1 mt"><div class="skeleton skeleton--panel"></div><div class="skeleton skeleton--panel"></div></div>
+  </ng-container>
+
+  <app-error-state *ngIf="state.error" [message]="state.error" (retry)="reload()"></app-error-state>
+
+  <ng-container *ngIf="state.data as d">
+    <div class="grid grid--stats">
+      <app-stat-card label="Open alerts" [value]="d.openAlerts" [hint]="d.newAlertsToday + ' generated in last 24h'" icon="bell" tone="blue" link="/alerts" [queryParams]="{ status: 'open' }"></app-stat-card>
+      <app-stat-card label="Active cases" [value]="d.openCases" [hint]="d.overdueCases + ' past due date'" icon="folder" [tone]="d.overdueCases ? 'red' : 'violet'" link="/cases" [queryParams]="{ status: 'active' }"></app-stat-card>
+      <app-stat-card label="High-risk customers" [value]="d.highRiskCustomers" hint="High + critical rating" icon="users" tone="amber" link="/customers" [queryParams]="{ riskLevel: 'high,critical' }"></app-stat-card>
+      <app-stat-card label="SARs filed (12 mo)" [value]="d.sarsFiledYtd" [hint]="'False-positive rate ' + d.falsePositiveRate + '%'" icon="file" tone="green" link="/sar"></app-stat-card>
+    </div>
+
+    <div class="grid grid--2-1 mt">
+      <section class="card">
+        <header class="card__header">
+          <div>
+            <h2>Alert volume</h2>
+            <p class="muted">Alerts generated per day, last 30 days</p>
+          </div>
+          <span class="chip"><app-icon name="clock" [size]="14"></app-icon> Avg. handling {{ d.avgHandlingHours }}h</span>
+        </header>
+        <app-line-chart [data]="d.alertTrend" unit="alerts"></app-line-chart>
+      </section>
+
+      <section class="card">
+        <header class="card__header"><div><h2>Customer risk</h2><p class="muted">Distribution by risk rating</p></div></header>
+        <app-donut-chart [data]="d.riskDistribution" [colors]="riskColors" caption="customers"></app-donut-chart>
+      </section>
+    </div>
+
+    <div class="grid grid--3 mt">
+      <section class="card">
+        <header class="card__header"><div><h2>Alerts by scenario</h2><p class="muted">All-time volume per typology</p></div></header>
+        <app-bar-list [data]="d.alertsByScenario"></app-bar-list>
+      </section>
+      <section class="card">
+        <header class="card__header"><div><h2>Case pipeline</h2><p class="muted">Cases by workflow stage</p></div></header>
+        <app-bar-list [data]="d.casesByStatus"></app-bar-list>
+      </section>
+      <section class="card">
+        <header class="card__header"><div><h2>Top rules (30 days)</h2><p class="muted">Alert volume and false-positive rate</p></div></header>
+        <table class="table table--compact">
+          <thead><tr><th>Rule</th><th class="num">Alerts</th><th class="num">FP rate</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let r of d.topRules">
+              <td><a *appHasRole="['compliance_officer', 'admin']; else plainRule" [routerLink]="['/rules', r.id]">{{ r.code }}</a><ng-template #plainRule>{{ r.code }}</ng-template><div class="muted small">{{ r.name }}</div></td>
+              <td class="num">{{ r.alerts }}</td>
+              <td class="num"><span [class.text-danger]="r.fpRate > 70">{{ r.fpRate }}%</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <div class="grid grid--2 mt">
+      <section class="card">
+        <header class="card__header">
+          <div><h2>SLA at risk</h2><p class="muted">Open alerts due within 24 hours or overdue</p></div>
+          <a class="btn btn--link btn--sm" routerLink="/alerts" [queryParams]="{ status: 'open', sort: 'dueAt', dir: 'asc' }">View all</a>
+        </header>
+        <app-empty-state *ngIf="!d.slaBreaches.length" icon="check" title="No SLA risks" message="Every open alert is within its service level."></app-empty-state>
+        <ul class="list">
+          <li *ngFor="let a of d.slaBreaches">
+            <a class="list__item" [routerLink]="['/alerts', a.id]">
+              <app-badge [value]="a.priority"></app-badge>
+              <span class="list__main"><strong>{{ a.customerName }}</strong><span class="muted">{{ a.id }} · {{ a.ruleName }}</span></span>
+              <span class="list__meta" [class.text-danger]="a.dueAt | isPast">{{ (a.dueAt | isPast) ? 'Overdue ' : 'Due ' }}{{ a.dueAt | relativeTime }}</span>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <header class="card__header">
+          <div><h2>Recent activity</h2><p class="muted">Latest events across the platform</p></div>
+          <a *appHasRole="['compliance_officer', 'admin']" class="btn btn--link btn--sm" routerLink="/admin/audit">Audit trail</a>
+        </header>
+        <ul class="activity">
+          <li *ngFor="let e of d.recentActivity">
+            <app-avatar [name]="e.actor" [size]="28"></app-avatar>
+            <div>
+              <p><strong>{{ e.actor }}</strong> {{ e.details }}</p>
+              <span class="muted small">{{ e.action }} · {{ e.entityId }} · {{ e.at | relativeTime }}</span>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </ng-container>
+</ng-container>

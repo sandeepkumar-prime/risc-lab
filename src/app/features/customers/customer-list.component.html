@@ -1,0 +1,91 @@
+<app-page-header title="Customers" subtitle="Customer due diligence: risk ratings, KYC status and periodic reviews.">
+  <a class="btn btn--primary" routerLink="onboard"><app-icon name="user-plus" [size]="16"></app-icon> Onboard customer</a>
+</app-page-header>
+
+<section class="card card--flush">
+  <form class="toolbar" (ngSubmit)="update({ q: box.value })">
+    <div class="input-icon">
+      <app-icon name="search" [size]="16"></app-icon>
+      <input #box class="input" type="search" placeholder="Search name, ID, email or industry…" [value]="filters.q" (search)="update({ q: box.value })" aria-label="Search customers" />
+    </div>
+    <select class="input" [ngModel]="filters.kycStatus" name="kyc" (ngModelChange)="update({ kycStatus: $event })" aria-label="KYC status">
+      <option value="">Any KYC status</option>
+      <option value="verified">Verified</option>
+      <option value="pending">Pending</option>
+      <option value="expired">Expired</option>
+      <option value="rejected">Rejected</option>
+    </select>
+    <select class="input" [ngModel]="filters.type" name="type" (ngModelChange)="update({ type: $event })" aria-label="Customer type">
+      <option value="">Individuals &amp; businesses</option>
+      <option value="individual">Individuals</option>
+      <option value="business">Businesses</option>
+    </select>
+    <select class="input" [ngModel]="filters.segment" name="segment" (ngModelChange)="update({ segment: $event })" aria-label="Segment">
+      <option value="">All segments</option>
+      <option value="retail">Retail</option>
+      <option value="private">Private banking</option>
+      <option value="sme">SME</option>
+      <option value="corporate">Corporate</option>
+    </select>
+    <button type="button" class="btn btn--ghost" *ngIf="activeFilterCount" (click)="clearFilters()"><app-icon name="x" [size]="14"></app-icon> Clear ({{ activeFilterCount }})</button>
+  </form>
+  <div class="filter-panel">
+    <div class="chip-toggle-group">
+      <span class="filter-panel__label">Risk</span>
+      <button type="button" *ngFor="let r of riskLevels" class="chip-toggle" [class.is-active]="hasRisk(r)" (click)="toggleRisk(r)">{{ r | statusLabel }}</button>
+    </div>
+    <div class="chip-toggle-group">
+      <span class="filter-panel__label">Flags</span>
+      <button type="button" *ngFor="let f of flagOptions" class="chip-toggle" [class.is-active]="hasFlag(f.value)" (click)="toggleFlag(f.value)">{{ f.label }}</button>
+      <button type="button" class="chip-toggle" [class.is-active]="filters.reviewDue === 'true'" (click)="update({ reviewDue: filters.reviewDue === 'true' ? '' : 'true' })">Review due ≤ 30 days</button>
+    </div>
+  </div>
+
+  <app-error-state *ngIf="error" [message]="error" (retry)="retry()"></app-error-state>
+  <app-skeleton *ngIf="loading && !result" [rows]="8" class="pad"></app-skeleton>
+
+  <ng-container *ngIf="!error && result">
+    <app-empty-state *ngIf="!result.items.length" icon="users" title="No customers match" message="Try removing some filters.">
+      <button class="btn btn--secondary" (click)="clearFilters()">Clear filters</button>
+    </app-empty-state>
+    <div class="table-wrap" *ngIf="result.items.length" [class.is-loading]="loading">
+      <table class="table">
+        <thead>
+          <tr>
+            <th appSort="name" [state]="sortState" (sortChange)="update($event)">Customer</th>
+            <th appSort="riskScore" [state]="sortState" (sortChange)="update($event)">Risk</th>
+            <th appSort="segment" [state]="sortState" (sortChange)="update($event)" class="hide-sm">Segment</th>
+            <th appSort="country" [state]="sortState" (sortChange)="update($event)" class="hide-md">Country</th>
+            <th appSort="kycStatus" [state]="sortState" (sortChange)="update($event)">KYC</th>
+            <th class="hide-md">Flags</th>
+            <th appSort="nextReviewAt" [state]="sortState" (sortChange)="update($event)" class="hide-sm">Next review</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let c of result.items">
+            <td>
+              <div class="cell-entity">
+                <app-avatar [name]="c.name" [size]="32"></app-avatar>
+                <div><a class="link-strong" [routerLink]="c.id">{{ c.name }}</a><div class="muted small">{{ c.id }} · {{ c.industry }}</div></div>
+              </div>
+            </td>
+            <td><div class="cell-entity"><app-risk-score [score]="c.riskScore" [level]="c.riskLevel" [size]="36"></app-risk-score><app-badge [value]="c.riskLevel" [dot]="false"></app-badge></div></td>
+            <td class="hide-sm">{{ c.segment | statusLabel }}<div class="muted small">{{ c.type | statusLabel }}</div></td>
+            <td class="hide-md">{{ c.country | flag }} {{ c.country | countryName }}</td>
+            <td><app-badge [value]="c.kycStatus"></app-badge></td>
+            <td class="hide-md">
+              <div class="chips">
+                <span class="chip chip--sm chip--pep" *ngIf="c.pep">PEP</span>
+                <span class="chip chip--sm chip--sanction" *ngIf="c.sanctionsHit">Sanctions</span>
+                <span class="chip chip--sm" *ngIf="c.adverseMedia">Media</span>
+                <span class="muted" *ngIf="!c.pep && !c.sanctionsHit && !c.adverseMedia">—</span>
+              </div>
+            </td>
+            <td class="hide-sm" [class.text-danger]="isReviewDue(c)">{{ c.nextReviewAt | date: 'MMM d, y' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <app-pagination [page]="filters.page" [pageSize]="filters.pageSize" [total]="result.total" (pageChange)="update({ page: $event })" (pageSizeChange)="update({ pageSize: $event })"></app-pagination>
+  </ng-container>
+</section>

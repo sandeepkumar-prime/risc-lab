@@ -1,0 +1,218 @@
+<app-page-header title="Onboard a new customer" subtitle="Collect due-diligence information, screen the customer and assign an initial risk rating." [crumbs]="[{ label: 'Customers', link: '/customers' }, { label: 'Onboard' }]"></app-page-header>
+
+<ng-container *ngIf="!result; else done">
+  <ol class="wizard-steps">
+    <li *ngFor="let s of steps; let i = index" [class.is-done]="i < step" [class.is-current]="i === step">
+      <button type="button" (click)="goTo(i)"><span class="stepper__dot">{{ i + 1 }}</span> {{ s }}</button>
+    </li>
+  </ol>
+
+  <div class="detail-grid">
+    <form class="detail-grid__main" [formGroup]="form" (ngSubmit)="step === 3 ? submit() : next()" novalidate>
+      <section class="card" *ngIf="step === 0" formGroupName="identity">
+        <h2 class="card__title">Who is the customer?</h2>
+        <div class="segmented">
+          <label class="segmented__option" [class.is-active]="type === 'individual'"><input type="radio" formControlName="type" value="individual" hidden /> <app-icon name="user" [size]="14"></app-icon> Individual</label>
+          <label class="segmented__option" [class.is-active]="type === 'business'"><input type="radio" formControlName="type" value="business" hidden /> <app-icon name="briefcase" [size]="14"></app-icon> Business / legal entity</label>
+        </div>
+        <div class="form-row">
+          <label class="field">
+            <span class="field__label">{{ type === 'individual' ? 'Full legal name' : 'Registered company name' }} *</span>
+            <input class="input" formControlName="name" autocomplete="off" />
+            <span class="field__error" *ngIf="err('identity.name')">Enter 3–120 characters.</span>
+          </label>
+          <label class="field" *ngIf="type === 'individual'">
+            <span class="field__label">Date of birth *</span>
+            <input class="input" type="date" formControlName="dob" />
+            <span class="field__error" *ngIf="err('identity.dob', 'required')">Date of birth is required.</span>
+            <span class="field__error" *ngIf="err('identity.dob', 'minAge')">Customer must be at least 18 years old.</span>
+            <span class="field__error" *ngIf="err('identity.dob', 'future')">Date cannot be in the future.</span>
+          </label>
+        </div>
+        <div class="form-row">
+          <label class="field">
+            <span class="field__label">{{ type === 'individual' ? 'Country of residence' : 'Country of incorporation' }} *</span>
+            <select class="input" formControlName="country">
+              <option value="" disabled>Select a country…</option>
+              <option *ngFor="let c of countries$ | async" [value]="c.code">{{ c.code | flag }} {{ c.name }}</option>
+            </select>
+            <span class="field__error" *ngIf="err('identity.country')">Select a country.</span>
+          </label>
+          <label class="field">
+            <span class="field__label">Email *</span>
+            <input class="input" type="email" formControlName="email" autocomplete="off" />
+            <span class="field__hint" *ngIf="form.get('identity.email')?.pending">Checking for existing customers…</span>
+            <span class="field__error" *ngIf="err('identity.email', 'email') || err('identity.email', 'required')">Enter a valid email address.</span>
+            <span class="field__error" *ngIf="err('identity.email', 'emailTaken')">A customer with this email already exists.</span>
+          </label>
+          <label class="field">
+            <span class="field__label">Phone *</span>
+            <input class="input" type="tel" formControlName="phone" placeholder="+1 415 555 0100" />
+            <span class="field__error" *ngIf="err('identity.phone')">Enter a valid phone number (7–20 digits).</span>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field__label">{{ type === 'individual' ? 'Residential address' : 'Registered address' }} *</span>
+          <input class="input" formControlName="address" />
+          <span class="field__error" *ngIf="err('identity.address')">Enter a full address.</span>
+        </label>
+      </section>
+
+      <section class="card" *ngIf="step === 1" formGroupName="profile">
+        <h2 class="card__title">Expected relationship</h2>
+        <div class="form-row">
+          <label class="field">
+            <span class="field__label">Segment *</span>
+            <select class="input" formControlName="segment">
+              <ng-container *ngIf="type === 'individual'"><option value="retail">Retail banking</option><option value="private">Private banking / wealth</option></ng-container>
+              <ng-container *ngIf="type === 'business'"><option value="sme">SME</option><option value="corporate">Corporate / commercial</option></ng-container>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">{{ type === 'individual' ? 'Employer industry' : 'Industry' }} *</span>
+            <select class="input" formControlName="industry">
+              <option value="" disabled>Select an industry…</option>
+              <option *ngFor="let i of industries" [value]="i">{{ i }}</option>
+            </select>
+            <span class="field__error" *ngIf="err('profile.industry')">Select an industry.</span>
+          </label>
+          <label class="field" *ngIf="type === 'individual'">
+            <span class="field__label">Occupation *</span>
+            <select class="input" formControlName="occupation">
+              <option value="" disabled>Select an occupation…</option>
+              <option *ngFor="let o of occupations" [value]="o">{{ o }}</option>
+            </select>
+            <span class="field__error" *ngIf="err('profile.occupation')">Select an occupation.</span>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field__label">Expected monthly transaction volume (USD) *</span>
+          <input class="input" type="number" min="0" step="1000" formControlName="expectedMonthlyVolume" />
+          <span class="field__hint">Used as the baseline for activity monitoring. {{ form.controls.profile.controls.expectedMonthlyVolume.value | money }} per month.</span>
+          <span class="field__error" *ngIf="err('profile.expectedMonthlyVolume')">Enter an amount between 0 and 100,000,000.</span>
+        </label>
+        <div class="toggle-list">
+          <label class="toggle-row"><input type="checkbox" formControlName="cashIntensive" /><span><strong>Cash-intensive activity</strong><small>Regular cash deposits or withdrawals expected</small></span></label>
+          <label class="toggle-row"><input type="checkbox" formControlName="pep" /><span><strong>Politically exposed person</strong><small>Customer, a family member or close associate holds a prominent public function</small></span></label>
+          <label class="toggle-row"><input type="checkbox" formControlName="adverseMedia" /><span><strong>Adverse media found</strong><small>Negative news identified during open-source checks</small></span></label>
+        </div>
+      </section>
+
+      <section class="card" *ngIf="step === 2" formGroupName="documents">
+        <h2 class="card__title">Documents &amp; account</h2>
+        <div class="field" formGroupName="received">
+          <span class="field__label">Required documents received *</span>
+          <label class="check-row" *ngFor="let d of requiredDocs"><input type="checkbox" [formControlName]="d" /> {{ docLabel[d] }}</label>
+          <span class="field__error" *ngIf="err('documents.received')">All required documents must be collected: {{ missingDocs.join(', ') }}.</span>
+        </div>
+        <div class="form-row">
+          <label class="field">
+            <span class="field__label">Account type</span>
+            <select class="input" formControlName="accountType">
+              <ng-container *ngIf="type === 'individual'"><option value="checking">Checking</option><option value="savings">Savings</option><option value="brokerage">Brokerage</option></ng-container>
+              <ng-container *ngIf="type === 'business'"><option value="business">Business current</option><option value="loan">Credit facility</option></ng-container>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">Currency</span>
+            <select class="input" formControlName="currency">
+              <option *ngFor="let c of ['USD', 'EUR', 'GBP', 'INR', 'AED', 'SGD', 'CHF']" [value]="c">{{ c }}</option>
+            </select>
+          </label>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" formControlName="consent" />
+          <span><strong>Customer consents to screening and data processing *</strong><small>Required to run sanctions/PEP screening and store KYC data.</small></span>
+        </label>
+        <span class="field__error" *ngIf="err('documents.consent')">Consent is required to proceed.</span>
+      </section>
+
+      <section class="card" *ngIf="step === 3">
+        <h2 class="card__title">Review &amp; submit</h2>
+        <p class="muted">On submit, the customer is screened against all watchlists and the final rating is calculated server-side.</p>
+        <div class="review-grid">
+          <div>
+            <h3 class="section-title">Identity</h3>
+            <dl class="dl dl--wide">
+              <dt>Type</dt><dd>{{ type | statusLabel }}</dd>
+              <dt>Name</dt><dd>{{ form.value.identity?.name }}</dd>
+              <dt *ngIf="type === 'individual'">Date of birth</dt><dd *ngIf="type === 'individual'">{{ form.value.identity?.dob | date: 'MMM d, y' }}</dd>
+              <dt>Country</dt><dd>{{ form.value.identity?.country | flag }} {{ form.value.identity?.country | countryName }}</dd>
+              <dt>Email</dt><dd>{{ form.value.identity?.email }}</dd>
+              <dt>Phone</dt><dd>{{ form.value.identity?.phone }}</dd>
+            </dl>
+          </div>
+          <div>
+            <h3 class="section-title">Profile</h3>
+            <dl class="dl dl--wide">
+              <dt>Segment</dt><dd>{{ form.value.profile?.segment | statusLabel }}</dd>
+              <dt>Industry</dt><dd>{{ form.value.profile?.industry }}</dd>
+              <dt>Expected volume</dt><dd>{{ form.value.profile?.expectedMonthlyVolume | money }}/mo</dd>
+              <dt>Declarations</dt><dd>{{ declarations.join(' · ') || 'None' }}</dd>
+              <dt>Account</dt><dd>{{ form.value.documents?.accountType | statusLabel }} ({{ form.value.documents?.currency }})</dd>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <div class="form-actions">
+        <button type="button" class="btn btn--ghost" *ngIf="step > 0" (click)="back()"><app-icon name="chevron-left" [size]="16"></app-icon> Back</button>
+        <a class="btn btn--ghost" routerLink="/customers" *ngIf="step === 0">Cancel</a>
+        <button type="submit" class="btn btn--primary" [disabled]="submitting || currentGroup.pending">
+          <ng-container *ngIf="step < 3">Continue <app-icon name="chevron-right" [size]="16"></app-icon></ng-container>
+          <ng-container *ngIf="step === 3"><app-icon name="shield-check" [size]="16"></app-icon> {{ submitting ? 'Screening & onboarding…' : 'Screen & onboard' }}</ng-container>
+        </button>
+      </div>
+    </form>
+
+    <aside class="detail-grid__side">
+      <section class="card card--sticky">
+        <header class="card__header"><div><h2>Preliminary risk</h2><p class="muted">Updates as you fill the form</p></div></header>
+        <div class="risk-summary">
+          <app-risk-score [score]="risk.score" [level]="risk.level" [size]="72"></app-risk-score>
+          <div>
+            <strong class="risk-summary__level">{{ risk.level | statusLabel }}</strong>
+            <p class="muted small">{{ risk.level === 'high' || risk.level === 'critical' ? 'Enhanced due diligence will be required.' : 'Standard due diligence.' }}</p>
+          </div>
+        </div>
+        <ul class="factor-list">
+          <li *ngFor="let f of risk.factors">
+            <span>{{ f.label }}</span>
+            <div class="factor-bar"><div class="bar-list__track"><div class="bar-list__fill" [style.width.%]="f.score > 100 ? 100 : f.score" [style.background]="f.score >= 80 ? '#ef4444' : f.score >= 50 ? '#f97316' : f.score >= 25 ? '#f59e0b' : '#10b981'"></div></div></div>
+          </li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</ng-container>
+
+<ng-template #done>
+  <section class="card result-card" *ngIf="result">
+    <div class="result-card__icon" [ngClass]="'result-card__icon--' + result.decision">
+      <app-icon [name]="result.decision === 'approved' ? 'check' : result.decision === 'blocked' ? 'lock' : 'alert'" [size]="30"></app-icon>
+    </div>
+    <h2>{{ result.decision === 'approved' ? 'Customer onboarded' : result.decision === 'blocked' ? 'Onboarding blocked' : 'Enhanced due diligence required' }}</h2>
+    <p class="muted">
+      <ng-container *ngIf="result.decision === 'approved'">{{ result.customer.name }} ({{ result.customer.id }}) passed screening and an account has been opened.</ng-container>
+      <ng-container *ngIf="result.decision === 'edd_required'">{{ result.customer.name }} is rated {{ result.customer.riskLevel }} risk. The account is open but KYC remains pending until EDD is approved.</ng-container>
+      <ng-container *ngIf="result.decision === 'blocked'">{{ result.customer.name }} returned a strong sanctions match. No account was opened; refer to the sanctions team.</ng-container>
+    </p>
+    <div class="kv-grid kv-grid--3">
+      <div><span>Risk score</span><strong>{{ result.customer.riskScore }}</strong></div>
+      <div><span>Rating</span><app-badge [value]="result.customer.riskLevel"></app-badge></div>
+      <div><span>Watchlist matches</span><strong>{{ result.screening.length }}</strong></div>
+    </div>
+    <ul class="list mt" *ngIf="result.screening.length">
+      <li *ngFor="let h of result.screening | slice: 0:5">
+        <div class="list__item">
+          <span class="hit__score" [ngClass]="h.score >= 95 ? 'hit__score--strong' : h.score >= 90 ? 'hit__score--possible' : 'hit__score--weak'">{{ h.score }}</span>
+          <span class="list__main"><strong>{{ h.entry.name }}</strong><span class="muted">{{ h.entry.source }} · {{ h.entry.program }}</span></span>
+        </div>
+      </li>
+    </ul>
+    <div class="form-actions mt">
+      <button class="btn btn--secondary" (click)="startOver()"><app-icon name="user-plus" [size]="16"></app-icon> Onboard another</button>
+      <button class="btn btn--primary" (click)="view()">View customer profile <app-icon name="chevron-right" [size]="16"></app-icon></button>
+    </div>
+  </section>
+</ng-template>
