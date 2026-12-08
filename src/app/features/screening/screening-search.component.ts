@@ -9,6 +9,7 @@ import { ScreeningService } from '../../core/services/compliance.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { ReferenceDataService } from '../../core/services/reference-data.service';
 import { ToastService } from '../../core/services/toast.service';
+import { decisionPrompt } from './screening-decision';
 
 const ALL_SOURCES: WatchlistSource[] = ['OFAC SDN', 'UN Consolidated', 'EU Sanctions', 'UK HMT', 'PEP'];
 
@@ -85,19 +86,8 @@ export class ScreeningSearchComponent implements OnInit {
   decide(decision: ScreeningRun['decision']): void {
     if (!this.run) return;
     const run = this.run;
-    const labels: Record<string, string> = { cleared: 'Clear as no match', true_match: 'Confirm true match', escalated: 'Escalate for review' };
     this.confirm
-      .ask({
-        title: labels[decision],
-        message:
-          decision === 'cleared'
-            ? `Record that “${run.query}” is not the listed party. Your rationale is kept in the audit trail.`
-            : `Record “${run.query}” as ${decision === 'true_match' ? 'a confirmed match. Related accounts should be frozen per sanctions policy.' : 'requiring compliance officer review.'}`,
-        confirmLabel: labels[decision],
-        commentLabel: 'Rationale',
-        commentRequired: decision !== 'escalated',
-        danger: decision === 'true_match',
-      })
+      .ask(decisionPrompt(run, decision))
       .pipe(
         switchMap(r => {
           if (!r.confirmed) return of(null);

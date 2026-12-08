@@ -140,7 +140,12 @@ export class OnboardingWizardComponent implements OnInit, OnDestroy, HasUnsavedC
 
   next(): void {
     const group = this.currentGroup;
-    if (group.invalid || group.pending) {
+    if (group.pending) {
+      // Async validation re-run when a step re-renders does not emit statusChanges, so retry shortly.
+      timer(50).pipe(takeUntil(this.destroy$)).subscribe(() => this.next());
+      return;
+    }
+    if (group.invalid) {
       group.markAllAsTouched();
       return;
     }

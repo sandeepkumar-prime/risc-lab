@@ -158,7 +158,7 @@
       <div class="form-actions">
         <button type="button" class="btn btn--ghost" *ngIf="step > 0" (click)="back()"><app-icon name="chevron-left" [size]="16"></app-icon> Back</button>
         <a class="btn btn--ghost" routerLink="/customers" *ngIf="step === 0">Cancel</a>
-        <button type="submit" class="btn btn--primary" [disabled]="submitting || currentGroup.pending">
+        <button type="submit" class="btn btn--primary" [disabled]="submitting">
           <ng-container *ngIf="step < 3">Continue <app-icon name="chevron-right" [size]="16"></app-icon></ng-container>
           <ng-container *ngIf="step === 3"><app-icon name="shield-check" [size]="16"></app-icon> {{ submitting ? 'Screening & onboarding…' : 'Screen & onboard' }}</ng-container>
         </button>

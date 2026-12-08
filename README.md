@@ -38,6 +38,75 @@ Every account uses the password **`demo123`**. You can also click a persona on t
 
 Tom Becker (`tom.becker@…`) is an inactive account, so you can see the "account deactivated" error.
 
+## Tests
+
+The tests are written to be **reused against the migrated app** to prove that it
+behaves the same. There are two layers:
+
+| Layer | Runner | What it covers | Tests |
+| --- | --- | --- | --- |
+| Unit and contract (`src/**/*.spec.ts`) | Karma + Jasmine | Risk scoring, rule engine, fuzzy matching, workflow, PRNG, the golden seed dataset, every mock API route (auth, RBAC, validation, workflow, audit), persistence, and the pipes | 200 |
+| End to end (`e2e/*.spec.ts`) | Playwright | Every page and workflow through the browser, all four roles, RBAC redirects, URL-driven filters, the unsaved-changes guard, error and loading states, persistence, public API fallbacks, keyboard use, and mobile layout | 252 |
+
+```bash
+npm run test:unit          # headless Chrome, single run
+npm run test:coverage      # same, with a coverage report in coverage/riskguard
+npm test                   # watch mode
+
+npx playwright install chromium   # once
+npm run test:e2e           # starts ng serve on :4317 (or reuses a running one)
+npm run test:e2e:ui        # Playwright UI mode
+npx playwright show-report # HTML report of the last run
+npm run test:all           # both layers
+```
+
+### Re-using the end-to-end suite after a migration
+
+The Playwright suite is black-box. It only uses accessible roles and names, visible
+copy, URLs and the documented `localStorage` keys. It never touches Angular internals,
+and uses only a handful of CSS class hooks (listed below). Point it at any build:
+
+```bash
+BASE_URL=http://127.0.0.1:5317 npx playwright test
+```
+
+When `BASE_URL` is set, Playwright does not start `ng serve`. Each test runs in a fresh
+browser context, so it always starts from the seeded dataset. Both public APIs are
+stubbed with fixtures in `e2e/fixtures/` (or forced offline), so runs are deterministic
+and work without network access. Every test also fails if the page throws or logs a
+console error.
+
+To pass unchanged, the migrated app must keep this contract:
+
+- **Same data.** Port `core/mock/seed.ts`, `core/utils/prng.ts` and the mock API
+  unchanged. Assertions use exact IDs and counts: 140 customers, 2,656 transactions,
+  108 open alerts, and new IDs such as `CS-02056`, `C10141` and `SCR-09026`.
+- **Same storage keys.** `riskguard.mockdb`, `riskguard.mocksettings`,
+  `riskguard.session` and `riskguard.theme`. The suite sets
+  `riskguard.mocksettings` to zero latency before the app boots.
+- **Same routes and query parameters.** For example `/alerts?status=open&priority=high`,
+  `/cases/CS-02051` and `/screening?name=…`.
+- **Same accessible names and copy.** Button labels, form labels, `aria-label`s, dialog
+  titles (`role="dialog"` / `role="alertdialog"`), toast titles inside `.toasts`, and the
+  `a–b of n` pagination label.
+- **Same document titles**, in the form `Alerts · RiskGuard`.
+- **The CSS hooks the suite still uses**, for widgets that have no natural accessible
+  name: `.toasts`, `.stat-card`, `.status-strip`, `.hits`, `.examples`, `.checklist`,
+  `.source-list`, `.kv-grid` and `.review-grid`.
+
+If you change behaviour on purpose, update the matching spec. The spec names describe
+the expected behaviour, so they double as an acceptance checklist.
+
+### Re-using the unit specs
+
+The specs only use matchers that Jasmine and Vitest share (`toBe`, `toEqual`,
+`toBeCloseTo`, `toContain`, `toMatch`, `toBeGreaterThan`…), and real timers rather than
+`fakeAsync`. To run them under Vitest, copy the framework-agnostic folders
+(`core/utils`, `core/mock`, `src/testing`, and the `transform` logic of `shared/pipes`). Then
+replace `HttpParams` from `@angular/common/http` with `URLSearchParams`. It is used as a
+type in `core/mock/mock-api.ts` and constructed in `src/testing/api-harness.ts`, and the
+mock only ever calls `.get()`.
+
 ## Features
 
 | Area | What it does |

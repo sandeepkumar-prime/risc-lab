@@ -26,21 +26,31 @@ export class MockDbService {
     this.settings = { minLatency: 150, maxLatency: 550, failureRate: 0, persist: true, ...this.readJson<MockSettings>(SETTINGS_KEY) };
     const stored = this.settings.persist ? this.readJson<DbState>(STORAGE_KEY) : null;
     this.state = stored && stored.version === DB_VERSION ? stored : buildSeed();
+    // Writes are debounced; a reload or tab close inside that window must not lose them.
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => this.flush());
   }
 
   save(): void {
     if (!this.settings.persist) return;
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-      } catch {
-        // Storage quota exceeded or unavailable: keep working in memory only.
-      }
-    }, 300);
+    this.saveTimer = setTimeout(() => this.flush(), 300);
+  }
+
+  flush(): void {
+    if (this.saveTimer === undefined) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    if (!this.settings.persist) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+    } catch {
+      // Storage quota exceeded or unavailable: keep working in memory only.
+    }
   }
 
   reset(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
     localStorage.removeItem(STORAGE_KEY);
     this.state = buildSeed();
   }

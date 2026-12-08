@@ -32,12 +32,12 @@
   <div class="filter-panel">
     <div class="chip-toggle-group">
       <span class="filter-panel__label">Risk</span>
-      <button type="button" *ngFor="let r of riskLevels" class="chip-toggle" [class.is-active]="hasRisk(r)" (click)="toggleRisk(r)">{{ r | statusLabel }}</button>
+      <button type="button" *ngFor="let r of riskLevels" class="chip-toggle" [class.is-active]="hasRisk(r)" [attr.aria-pressed]="hasRisk(r)" (click)="toggleRisk(r)">{{ r | statusLabel }}</button>
     </div>
     <div class="chip-toggle-group">
       <span class="filter-panel__label">Flags</span>
-      <button type="button" *ngFor="let f of flagOptions" class="chip-toggle" [class.is-active]="hasFlag(f.value)" (click)="toggleFlag(f.value)">{{ f.label }}</button>
-      <button type="button" class="chip-toggle" [class.is-active]="filters.reviewDue === 'true'" (click)="update({ reviewDue: filters.reviewDue === 'true' ? '' : 'true' })">Review due ≤ 30 days</button>
+      <button type="button" *ngFor="let f of flagOptions" class="chip-toggle" [class.is-active]="hasFlag(f.value)" [attr.aria-pressed]="hasFlag(f.value)" (click)="toggleFlag(f.value)">{{ f.label }}</button>
+      <button type="button" class="chip-toggle" [class.is-active]="filters.reviewDue === 'true'" [attr.aria-pressed]="filters.reviewDue === 'true'" (click)="update({ reviewDue: filters.reviewDue === 'true' ? '' : 'true' })">Review due ≤ 30 days</button>
     </div>
   </div>
 

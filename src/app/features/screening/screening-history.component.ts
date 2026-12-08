@@ -5,8 +5,10 @@ import { catchError, map, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { errorMessage } from '../../core/interceptors/error.interceptor';
 import { Paged, ScreeningRun } from '../../core/models';
 import { ScreeningService } from '../../core/services/compliance.service';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { ToastService } from '../../core/services/toast.service';
 import { SortState } from '../../shared/components/ui.components';
+import { decisionPrompt } from './screening-decision';
 
 type HistoryFilters = {
   q: string;
@@ -101,7 +103,7 @@ export class ScreeningHistoryComponent implements OnInit, OnDestroy {
   readonly refresh$ = new BehaviorSubject<void>(undefined);
   private destroy$ = new Subject<void>();
 
-  constructor(private route: ActivatedRoute, private router: Router, private screening: ScreeningService, private toast: ToastService) {}
+  constructor(private route: ActivatedRoute, private router: Router, private screening: ScreeningService, private confirm: ConfirmService, private toast: ToastService) {}
 
   ngOnInit(): void {
     combineLatest([
@@ -160,10 +162,16 @@ export class ScreeningHistoryComponent implements OnInit, OnDestroy {
 
   decide(decision: ScreeningRun['decision']): void {
     if (!this.selected) return;
-    this.screening.decide(this.selected.id, decision).subscribe(run => {
-      this.toast.success('Decision recorded', `${run.id}: ${run.decision.replace('_', ' ')}`);
-      this.selected = null;
-      this.refresh$.next();
-    });
+    const selected = this.selected;
+    this.confirm
+      .ask(decisionPrompt(selected, decision))
+      .pipe(
+        switchMap(r => (r.confirmed ? this.screening.decide(selected.id, decision, r.comment).pipe(catchError(() => EMPTY)) : EMPTY)),
+      )
+      .subscribe(run => {
+        this.toast.success('Decision recorded', `${run.id}: ${run.decision.replace('_', ' ')}`);
+        this.selected = null;
+        this.refresh$.next();
+      });
   }
 }

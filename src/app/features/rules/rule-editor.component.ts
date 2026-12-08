@@ -79,7 +79,9 @@ export class RuleEditorComponent implements OnInit, OnDestroy, HasUnsavedChanges
   }
 
   reset(): void {
-    if (this.rule) this.load(this.rule);
+    if (!this.rule) return;
+    this.backtest = null;
+    this.form.reset({ severity: this.rule.severity, description: this.rule.description, params: this.rule.params.map(p => p.value) });
   }
 
   runBacktest(): void {

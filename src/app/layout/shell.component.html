@@ -6,7 +6,7 @@
       <span class="brand-mark"><app-icon name="shield" [size]="20" [stroke]="2.4"></app-icon></span>
       <span class="sidebar__brand-text">RiskGuard <small>Financial Crime Suite</small></span>
     </div>
-    <nav class="sidebar__nav">
+    <nav class="sidebar__nav" aria-label="Main">
       <div class="sidebar__section" *ngFor="let section of sections$ | async">
         <span class="sidebar__section-title">{{ section.name }}</span>
         <a *ngFor="let item of section.items" class="sidebar__link" [routerLink]="item.link" routerLinkActive="sidebar__link--active" [attr.title]="collapsed ? item.label : null">

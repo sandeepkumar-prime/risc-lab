@@ -1,0 +1,18 @@
+{
+ "result": "success",
+ "base_code": "USD",
+ "time_last_update_utc": "Mon, 07 Dec 2026 00:02:31 +0000",
+ "rates": {
+  "USD": 1,
+  "EUR": 0.9,
+  "GBP": 0.8,
+  "INR": 80,
+  "AED": 3.6725,
+  "SGD": 1.3,
+  "CHF": 0.85,
+  "JPY": 150,
+  "AUD": 1.5,
+  "CAD": 1.35,
+  "HKD": 7.8
+ }
+}

@@ -1,0 +1,331 @@
+[
+ {
+  "cca2": "US",
+  "name": {
+   "common": "United States"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "CA",
+  "name": {
+   "common": "Canada"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "MX",
+  "name": {
+   "common": "Mexico"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "BR",
+  "name": {
+   "common": "Brazil"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "PA",
+  "name": {
+   "common": "Panama"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "VE",
+  "name": {
+   "common": "Venezuela"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "CU",
+  "name": {
+   "common": "Cuba"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "HT",
+  "name": {
+   "common": "Haiti"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "KY",
+  "name": {
+   "common": "Cayman Islands"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "VG",
+  "name": {
+   "common": "British Virgin Islands"
+  },
+  "region": "Americas"
+ },
+ {
+  "cca2": "GB",
+  "name": {
+   "common": "United Kingdom"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "DE",
+  "name": {
+   "common": "Germany"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "FR",
+  "name": {
+   "common": "France"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "NL",
+  "name": {
+   "common": "Netherlands"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "CH",
+  "name": {
+   "common": "Switzerland"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "IE",
+  "name": {
+   "common": "Ireland"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "ES",
+  "name": {
+   "common": "Spain"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "IT",
+  "name": {
+   "common": "Italy"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "CY",
+  "name": {
+   "common": "Cyprus"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "MT",
+  "name": {
+   "common": "Malta"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "RU",
+  "name": {
+   "common": "Russia"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "BY",
+  "name": {
+   "common": "Belarus"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "TR",
+  "name": {
+   "common": "Turkey"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "AE",
+  "name": {
+   "common": "United Arab Emirates"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "SA",
+  "name": {
+   "common": "Saudi Arabia"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "IR",
+  "name": {
+   "common": "Iran"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "SY",
+  "name": {
+   "common": "Syria"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "YE",
+  "name": {
+   "common": "Yemen"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "AF",
+  "name": {
+   "common": "Afghanistan"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "PK",
+  "name": {
+   "common": "Pakistan"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "IN",
+  "name": {
+   "common": "India"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "SG",
+  "name": {
+   "common": "Singapore"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "HK",
+  "name": {
+   "common": "Hong Kong"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "CN",
+  "name": {
+   "common": "China"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "JP",
+  "name": {
+   "common": "Japan"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "PH",
+  "name": {
+   "common": "Philippines"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "MM",
+  "name": {
+   "common": "Myanmar"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "KP",
+  "name": {
+   "common": "North Korea"
+  },
+  "region": "Asia"
+ },
+ {
+  "cca2": "AU",
+  "name": {
+   "common": "Australia"
+  },
+  "region": "Oceania"
+ },
+ {
+  "cca2": "NZ",
+  "name": {
+   "common": "New Zealand"
+  },
+  "region": "Oceania"
+ },
+ {
+  "cca2": "NG",
+  "name": {
+   "common": "Nigeria"
+  },
+  "region": "Africa"
+ },
+ {
+  "cca2": "ZA",
+  "name": {
+   "common": "South Africa"
+  },
+  "region": "Africa"
+ },
+ {
+  "cca2": "KE",
+  "name": {
+   "common": "Kenya"
+  },
+  "region": "Africa"
+ },
+ {
+  "cca2": "EG",
+  "name": {
+   "common": "Egypt"
+  },
+  "region": "Africa"
+ },
+ {
+  "cca2": "ZW",
+  "name": {
+   "common": "Zimbabwe"
+  },
+  "region": "Africa"
+ },
+ {
+  "cca2": "AX",
+  "name": {
+   "common": "Åland Islands"
+  },
+  "region": "Europe"
+ },
+ {
+  "cca2": "IS",
+  "name": {
+   "common": "Iceland"
+  },
+  "region": "Europe"
+ }
+]

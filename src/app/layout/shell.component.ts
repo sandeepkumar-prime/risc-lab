@@ -28,7 +28,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly unread$ = this.notifications$.pipe(map(list => list.filter(n => !n.read).length));
   readonly searchResults$: Observable<SearchResults | null>;
 
-  private search$ = new Subject<string>();
+  private search$ = new BehaviorSubject<string>('');
   private destroy$ = new Subject<void>();
 
   constructor(public auth: AuthService, private router: Router, private dashboard: DashboardService, loading: LoadingService) {
